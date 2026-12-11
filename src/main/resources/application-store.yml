@@ -1,7 +1,7 @@
 # Production, in the shop: the API runs on a shop computer and keeps its data in a local H2
 # file, so the registers work without internet. The data directory and the database password
 # come from the environment (or from an application.yml placed next to the jar).
-# A missing DB_PASSWORD stops the startup.
+# A missing DB_PASSWORD stops the startup (StoreDatabaseGuard, proved by StoreDatabasePasswordIT).
 depot-textile:
   data-dir: ${DEPOT_TEXTILE_DATA_DIR:./data}
 
