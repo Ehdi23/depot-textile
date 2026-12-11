@@ -1,0 +1,226 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0002-create-category-and-brand
+      author: depot-textile
+      comment: Categories and brands of the catalog.
+      changes:
+        - createTable:
+            tableName: category
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_category
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_category_name
+        - createTable:
+            tableName: brand
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_brand
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_brand_name
+
+  - changeSet:
+      id: 0002-create-product
+      author: depot-textile
+      comment: Articles of the catalog. Prices are in Algerian dinar.
+      changes:
+        - createTable:
+            tableName: product
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_product
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: "0"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reference
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_product_reference
+              - column:
+                  name: name
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(2000)
+              - column:
+                  name: category_id
+                  type: uuid
+                  constraints:
+                    foreignKeyName: fk_product_category
+                    references: category(id)
+              - column:
+                  name: brand_id
+                  type: uuid
+                  constraints:
+                    foreignKeyName: fk_product_brand
+                    references: brand(id)
+              - column:
+                  name: purchase_price
+                  type: numeric(12, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sale_price
+                  type: numeric(12, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: alert_threshold
+                  type: int
+                  defaultValueNumeric: "0"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: photo_path
+                  type: varchar(500)
+              - column:
+                  name: active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_product_category
+            tableName: product
+            columns:
+              - column:
+                  name: category_id
+        - createIndex:
+            indexName: idx_product_brand
+            tableName: product
+            columns:
+              - column:
+                  name: brand_id
+
+  - changeSet:
+      id: 0002-add-product-checks
+      author: depot-textile
+      comment: A price or an alert threshold is never negative.
+      changes:
+        - sql:
+            sql: >
+              alter table product add constraint ck_product_purchase_price
+              check (purchase_price >= 0)
+        - sql:
+            sql: >
+              alter table product add constraint ck_product_sale_price
+              check (sale_price >= 0)
+        - sql:
+            sql: >
+              alter table product add constraint ck_product_alert_threshold
+              check (alert_threshold >= 0)
+      rollback:
+        - sql:
+            sql: alter table product drop constraint ck_product_alert_threshold
+        - sql:
+            sql: alter table product drop constraint ck_product_sale_price
+        - sql:
+            sql: alter table product drop constraint ck_product_purchase_price
+
+  - changeSet:
+      id: 0002-create-product-variant
+      author: depot-textile
+      comment: >
+        Sellable combinations of a product (size, colour). The identifier of a variant is what a
+        QR shelf label carries; sku and barcode are unique so that a scan finds one variant.
+      changes:
+        - createTable:
+            tableName: product_variant
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_product_variant
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: "0"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: product_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_variant_product
+                    references: product(id)
+              - column:
+                  name: sku
+                  type: varchar(60)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_product_variant_sku
+              - column:
+                  name: size
+                  type: varchar(30)
+              - column:
+                  name: colour
+                  type: varchar(50)
+              - column:
+                  name: barcode
+                  type: varchar(50)
+                  constraints:
+                    unique: true
+                    uniqueConstraintName: uq_product_variant_barcode
+              - column:
+                  name: active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            constraintName: uq_product_variant_combination
+            tableName: product_variant
+            columnNames: product_id, size, colour
