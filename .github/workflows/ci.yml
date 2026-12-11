@@ -36,6 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-java-maven
+        with:
+          cache-scope: checkstyle
       # Guarantees: zero style violation. Fix the code; config/checkstyle/checkstyle.xml is not
       # a baseline to relax.
       - run: ./mvnw -B -ntp validate
@@ -91,6 +93,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-java-maven
+        with:
+          cache-scope: spotbugs
       # Guarantees: no bug pattern and no insecure API (FindSecBugs rules).
       # Checkstyle is skipped here because the `checkstyle` job already answers that question.
       - run: ./mvnw -B -ntp -DskipTests -Dcheckstyle.skip compile spotbugs:check
@@ -102,6 +106,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-java-maven
+        with:
+          cache-scope: test
       # Guarantees: unit tests, integration tests on H2 (the engine of the shops), the `store`
       # profile, schema portability to PostgreSQL (Testcontainers), module boundaries
       # (ModularityTest) and the JaCoCo coverage threshold.
