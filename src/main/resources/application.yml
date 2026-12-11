@@ -22,3 +22,5 @@ depot-textile:
   data-dir: ./data
   security:
     signing-key-file: ${depot-textile.data-dir}/security/token-signing.key
+    # A token lasts a working day at the register.
+    token-validity: 12h
