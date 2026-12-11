@@ -38,8 +38,9 @@ This shapes every technical choice, so keep it in mind:
 
 Dependency versions come from the Spring Boot BOM. Do not pin a version the BOM already manages.
 Spring Boot 4 differs from 3.x (starter names, Jackson 3, test annotations): check the official
-documentation before relying on a 3.x habit. Before adding a dependency, check that it supports
-Java 17.
+documentation before relying on a 3.x habit. Before adding a dependency or a build plugin, check
+that it runs on Java 17: the CI builds with Java 17, so a tool that needs Java 21 passes on a
+developer machine and fails there (Checkstyle is capped below 13 for this reason).
 
 ## Commands
 

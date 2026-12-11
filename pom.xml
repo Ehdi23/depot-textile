@@ -26,7 +26,8 @@
         <mapstruct.version>1.6.3</mapstruct.version>
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
-        <checkstyle.version>14.5.0</checkstyle.version>
+        <!-- Checkstyle 13+ needs Java 21 to run; the build must run on Java 17. Capped in renovate.json. -->
+        <checkstyle.version>12.3.1</checkstyle.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
         <findsecbugs.version>1.14.0</findsecbugs.version>

@@ -23,6 +23,11 @@
       "groupName": "github actions"
     },
     {
+      "description": "Checkstyle 13 and later need Java 21 to run; the build runs on Java 17 (shop computers).",
+      "matchPackageNames": ["com.puppycrawl.tools:checkstyle"],
+      "allowedVersions": "<13.0.0"
+    },
+    {
       "description": "Major updates wait for a tick in the Dependency Dashboard issue.",
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true
