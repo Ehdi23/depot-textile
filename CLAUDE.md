@@ -4,8 +4,8 @@ REST API of a point-of-sale (POS) and stock management software for retail store
 clothing shops in Algeria. A sale at the register updates the stock of the shop immediately, and
 each register is closed every evening with a reliable cash report.
 
-`README.md` describes the scope, the delivery phases, the technical decisions and the open
-questions. Read it before designing a feature.
+`README.md` presents the product: what it does, for whom, and the delivery phases. It holds no
+technical content: architecture, decisions and rules belong in this file.
 
 > The project is being bootstrapped. This file describes the target conventions; when code and
 > this file disagree, flag it instead of silently following either one.
@@ -73,8 +73,8 @@ One Spring Modulith module per direct sub-package:
 | `shared`       | Cross-cutting code: error handling, configuration                           | —     |
 
 Ask before adding, merging or renaming a module. Suppliers and purchase orders, stock transfers
-between stores, backups, customer records and VAT are not placed yet: see the open questions in
-`README.md` and ask before building them.
+between stores, backups, customer records and VAT are not placed yet: ask
+before building them.
 
 Module rules:
 
@@ -105,8 +105,8 @@ Stock:
   correction, online order, transfer), quantity, store, user, date and the document that caused it.
 - A validated sale reduces the stock of the register's own store immediately, in the same
   transaction as the sale.
-- At the register, a variant with no stock triggers a block or a warning (to be decided, see
-  `README.md`); never a silent negative stock.
+- A stock level is never negative. A sale, a correction or any other movement that would take a
+  stock below zero is refused; at the register, an article without enough stock cannot be sold.
 
 Sales and cash:
 
