@@ -1,0 +1,20 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0004-create-app-user
+      author: depot-textile
+      comment: Accounts of the people who use the application. Secrets are stored hashed.
+      changes:
+        - createTable:
+            tableName: app_user
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_app_user, nullable: false}}
+              - column: {name: version, type: bigint, constraints: {nullable: false}}
+              - column: {name: username, type: varchar(50), constraints: {nullable: false, unique: true, uniqueConstraintName: uq_app_user_username}}
+              - column: {name: display_name, type: varchar(100), constraints: {nullable: false}}
+              - column: {name: password_hash, type: varchar(200), constraints: {nullable: false}}
+              - column: {name: pin_hash, type: varchar(200)}
+              - column: {name: role, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: active, type: boolean, constraints: {nullable: false}}
+              - column: {name: failed_logins, type: int, constraints: {nullable: false}}
+              - column: {name: locked_until, type: timestamp with time zone}
+              - column: {name: created_at, type: timestamp with time zone, constraints: {nullable: false}}
