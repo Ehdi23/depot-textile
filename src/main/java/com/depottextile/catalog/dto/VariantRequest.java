@@ -1,0 +1,20 @@
+package com.depottextile.catalog.dto;
+
+import com.depottextile.shared.Texts;
+import jakarta.validation.constraints.Size;
+
+public record VariantRequest(
+        @Size(max = 60) String sku,
+        @Size(max = 30) String size,
+        @Size(max = 50) String colour,
+        @Size(max = 50) String barcode) {
+
+    public static final VariantRequest WITHOUT_SIZE_OR_COLOUR = new VariantRequest(null, null, null, null);
+
+    public VariantRequest {
+        sku = Texts.trimToNull(sku);
+        size = Texts.trimToNull(size);
+        colour = Texts.trimToNull(colour);
+        barcode = Texts.trimToNull(barcode);
+    }
+}

@@ -78,10 +78,13 @@ before building them.
 
 Module rules:
 
-- The module's base package is its public API. Everything else goes in `internal` (or another
-  sub-package) and is package-private where possible.
-- A module never imports another module's `internal` types, entities or repositories. It calls the
-  other module's public service or reacts to its events.
+- The module's base package is its public API: the interfaces, records, events and exceptions the
+  other modules may use. Everything else goes in one sub-package per layer: `controller`,
+  `service`, `repository`, `entity`, `dto`, `mapper`, and `config`, `exception` or `util` when
+  needed. A test lives in the package of the class it tests.
+- The classes of these sub-packages are public only because the layers call each other. A module
+  never imports a type from another module's sub-package. It calls the other module's public API
+  or reacts to its events.
 - Prefer domain events (`ApplicationEventPublisher`, `@ApplicationModuleListener`) to direct calls
   when the caller does not need the result. A stock change caused by a sale is the exception: it
   must happen in the same transaction as the sale (see the business rules).
@@ -89,8 +92,8 @@ Module rules:
 - `ModularityTest` runs `ApplicationModules.of(DepotTextileApplication.class).verify()`. Never
   weaken or delete it to make a build pass; fix the dependency.
 
-Inside a module: `XxxController` → `XxxService` → `XxxRepository`. Controllers hold no business
-logic; services own transactions (`@Transactional` on the service, `readOnly = true` for reads).
+Inside a module: `controller.XxxController` → `service.XxxService` →
+`repository.XxxRepository`. Controllers hold no business logic; services own transactions (`@Transactional` on the service, `readOnly = true` for reads).
 
 ## Business rules that must always hold
 
