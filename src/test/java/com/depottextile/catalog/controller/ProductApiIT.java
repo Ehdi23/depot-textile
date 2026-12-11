@@ -245,6 +245,47 @@ class ProductApiIT {
                 .andExpect(jsonPath("$.detail").value("Variante introuvable."));
     }
 
+    @Test
+    void refusesToGiveVariantTheBarcodeOfAnother() throws Exception {
+        Product product = savedTShirt();
+        create(T_SHIRT.formatted(", \"variants\": [{\"barcode\": \"6130000000017\"}]"));
+        UUID variantId = product.getVariants().get(0).getId();
+
+        mockMvc.perform(put("/api/products/{id}/variants/{variantId}", product.getId(), variantId).with(manager())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"barcode\": \"6130000000017\", \"active\": true}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Le code-barres « 6130000000017 » est déjà utilisé."));
+
+        assertThat(product.getVariants().get(0).getBarcode()).isEqualTo("6130000000109");
+    }
+
+    @Test
+    void cashierCannotChangeProductsOrVariants() throws Exception {
+        Product product = savedTShirt();
+        UUID variantId = product.getVariants().get(0).getId();
+
+        mockMvc.perform(put("/api/products/{id}", product.getId()).with(cashier())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"name": "T-shirt bio", "purchasePrice": 800.00, "salePrice": 1.00,
+                                 "alertThreshold": 5, "active": true}
+                                """))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/products/{id}/variants", product.getId()).with(cashier())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"size\": \"L\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/products/{id}/variants/{variantId}", product.getId(), variantId).with(cashier())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"barcode\": null, \"active\": false}"))
+                .andExpect(status().isForbidden());
+
+        assertThat(product.getSalePrice()).isEqualByComparingTo("1500.00");
+        assertThat(product.getVariants()).singleElement().satisfies(variant -> {
+            assertThat(variant.getBarcode()).isEqualTo("6130000000109");
+            assertThat(variant.isActive()).isTrue();
+        });
+        assertThat(events.stream(ProductPriceChanged.class)).isEmpty();
+    }
+
     private ResultActions create(String body) throws Exception {
         return mockMvc.perform(post("/api/products").with(manager())
                 .contentType(MediaType.APPLICATION_JSON).content(body));
