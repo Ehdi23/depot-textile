@@ -1,9 +1,9 @@
-package com.depottextile.catalog.internal;
+package com.depottextile.catalog;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
-record SellableVariantResponse(
+public record SellableVariant(
         UUID id,
         String sku,
         String barcode,

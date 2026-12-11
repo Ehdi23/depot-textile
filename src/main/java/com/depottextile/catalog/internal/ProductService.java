@@ -5,6 +5,7 @@ import com.depottextile.shared.ConflictException;
 import com.depottextile.shared.InvalidReferenceException;
 import com.depottextile.shared.NotFoundException;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -130,6 +131,13 @@ class ProductService {
         if (variants.existsByBarcode(barcode)) {
             throw new ConflictException("catalog.variant.barcode-taken", barcode);
         }
+    }
+
+    List<ShelfLabelResponse> labels(UUID productId) {
+        return find(productId).getVariants().stream()
+                .filter(ProductVariant::isActive)
+                .map(mapper::toLabel)
+                .toList();
     }
 
     private Product find(UUID id) {

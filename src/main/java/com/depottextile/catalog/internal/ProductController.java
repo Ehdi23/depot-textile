@@ -3,6 +3,7 @@ package com.depottextile.catalog.internal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -55,6 +56,14 @@ class ProductController {
     @Operation(summary = "Update a product; a product is deactivated, never deleted")
     public ProductResponse update(@PathVariable UUID id, @Valid @RequestBody ProductUpdateRequest request) {
         return service.update(id, request);
+    }
+
+    @GetMapping("/{id}/labels")
+    @Operation(summary = "Data of the QR shelf labels of a product, one per active variant",
+            description = "The QR code carries only the identifier of the variant. "
+                    + "The register reads price and stock from the database at each scan.")
+    public List<ShelfLabelResponse> labels(@PathVariable UUID id) {
+        return service.labels(id);
     }
 
     @PostMapping("/{id}/variants")

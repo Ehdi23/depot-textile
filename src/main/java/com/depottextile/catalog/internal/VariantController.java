@@ -1,5 +1,6 @@
 package com.depottextile.catalog.internal;
 
+import com.depottextile.catalog.SellableVariant;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.UUID;
@@ -21,19 +22,19 @@ class VariantController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Find a variant by its identifier, the one a QR shelf label carries")
-    public SellableVariantResponse byId(@PathVariable UUID id) {
+    public SellableVariant byId(@PathVariable UUID id) {
         return service.byId(id);
     }
 
     @GetMapping("/by-barcode/{barcode}")
     @Operation(summary = "Find a variant by its barcode")
-    public SellableVariantResponse byBarcode(@PathVariable String barcode) {
+    public SellableVariant byBarcode(@PathVariable String barcode) {
         return service.byBarcode(barcode);
     }
 
     @GetMapping("/by-sku/{sku}")
     @Operation(summary = "Find a variant by its SKU")
-    public SellableVariantResponse bySku(@PathVariable String sku) {
+    public SellableVariant bySku(@PathVariable String sku) {
         return service.bySku(sku);
     }
 }
