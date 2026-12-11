@@ -10,6 +10,7 @@ import com.depottextile.sales.dto.ReceiptResponse;
 import com.depottextile.sales.dto.SaleResponse;
 import com.depottextile.sales.service.SaleService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -105,12 +106,17 @@ public class SaleController {
             description = "Change is what the cash and card amounts exceed the total by. The stock of the "
                     + "store drops in the same transaction; the payment is refused when the stock no "
                     + "longer covers a line.")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409",
+            description = "The amounts do not cover the total, or the stock no longer covers a line")
     public SaleResponse pay(@PathVariable UUID id, @Valid @RequestBody PaymentRequest request) {
         return service.pay(id, request);
     }
 
     @GetMapping("/{id}/receipt")
     @Operation(summary = "Data of the receipt of a validated sale, with the receipt template of the store")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "The sale is not validated yet")
     public ReceiptResponse receipt(@PathVariable UUID id) {
         return service.receipt(id);
     }

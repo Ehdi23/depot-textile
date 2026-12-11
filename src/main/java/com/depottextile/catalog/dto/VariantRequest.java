@@ -1,8 +1,10 @@
 package com.depottextile.catalog.dto;
 
 import com.depottextile.shared.Texts;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
 
+@Schema(example = "{\"size\": \"XL\", \"colour\": \"Noir\", \"barcode\": \"6130000009035\"}")
 public record VariantRequest(
         @Size(max = 60) String sku,
         @Size(max = 30) String size,
