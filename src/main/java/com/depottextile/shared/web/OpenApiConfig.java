@@ -67,20 +67,25 @@ class OpenApiConfig {
             boolean hasInput = operation.getRequestBody() != null || operation.getParameters() != null;
             boolean hasPathVariable = operation.getParameters() != null && operation.getParameters().stream()
                     .anyMatch(parameter -> "path".equals(parameter.getIn()));
+            boolean isProtected = !isPublic(operation);
             refusal(operation, hasInput, "400", "The request is malformed or a field is invalid");
-            refusal(operation, true, "401", isPublic(operation)
-                    ? "The credentials are wrong"
-                    : "The token is missing, expired or not signed by this installation");
-            refusal(operation, !isPublic(operation), "403", "The role of the caller does not allow this");
+            refusal(operation, isProtected, "401", "The token is missing, expired or not signed by this installation");
+            refusal(operation, isProtected, "403", "The role of the caller does not allow this");
             refusal(operation, hasPathVariable, "404", "The resource does not exist");
-            refusal(operation, changesData(handler), "409", "The current state of the data forbids this");
-            refusal(operation, changesData(handler) && operation.getRequestBody() != null, "422",
+            refusal(operation, isProtected && changesData(handler), "409",
+                    "The current state of the data forbids this");
+            refusal(operation, isProtected && changesData(handler) && operation.getRequestBody() != null, "422",
                     "The request refers to something that does not exist");
+            operation.getResponses().forEach((status, response) -> {
+                if (status.startsWith("4")) {
+                    response.setContent(problemContent());
+                }
+            });
             return operation;
         };
     }
 
-    private static int rank(Tag tag) {
+    static int rank(Tag tag) {
         int index = SECTIONS.indexOf(tag.getName());
         return index < 0 ? SECTIONS.size() : index;
     }
@@ -97,11 +102,13 @@ class OpenApiConfig {
 
     private static void refusal(Operation operation, boolean applies, String status, String description) {
         if (applies && !operation.getResponses().containsKey(status)) {
-            Schema<?> reference = new Schema<>().$ref("#/components/schemas/" + PROBLEM);
-            operation.getResponses().addApiResponse(status, new ApiResponse()
-                    .description(description)
-                    .content(new Content().addMediaType(PROBLEM_JSON, new MediaType().schema(reference))));
+            operation.getResponses().addApiResponse(status, new ApiResponse().description(description));
         }
+    }
+
+    private static Content problemContent() {
+        Schema<?> reference = new Schema<>().$ref("#/components/schemas/" + PROBLEM);
+        return new Content().addMediaType(PROBLEM_JSON, new MediaType().schema(reference));
     }
 
     private static Schema<?> problemSchema() {
