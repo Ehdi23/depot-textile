@@ -1,7 +1,14 @@
 name: Set up Java and Maven
 description: >
   Installs Java 17, the version that runs in the shops (Windows 8), and restores the Maven
-  repository cache.
+  repository cache of the calling job.
+
+inputs:
+  cache-scope:
+    description: >
+      Name of the calling job. Each job keeps its own cache because each one downloads a
+      different set of plugins and dependencies.
+    required: true
 
 runs:
   using: composite
@@ -10,4 +17,14 @@ runs:
       with:
         distribution: temurin
         java-version: "17"
-        cache: maven
+    # Do not go back to `cache: maven` of setup-java: it gives every job the same key, a cache
+    # is never overwritten, and the first job to finish (the lightest) wins. The test job then
+    # downloads almost everything on each run and Maven Central answers 429 Too Many Requests.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: maven-${{ runner.os }}-${{ inputs.cache-scope }}-${{ hashFiles('pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+        restore-keys: |
+          maven-${{ runner.os }}-${{ inputs.cache-scope }}-
