@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0003-create-product-reference-sequence
+      author: depot-textile
+      comment: Numbers the references generated for products created without one.
+      changes:
+        - createSequence:
+            sequenceName: product_reference_seq
+            startValue: 1
+            incrementBy: 1

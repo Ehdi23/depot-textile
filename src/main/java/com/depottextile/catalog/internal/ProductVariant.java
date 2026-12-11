@@ -70,4 +70,12 @@ class ProductVariant {
         this.colour = colour;
         this.barcode = barcode;
     }
+
+    boolean isSameCombination(String otherSize, String otherColour) {
+        return sameIgnoringCase(size, otherSize) && sameIgnoringCase(colour, otherColour);
+    }
+
+    private static boolean sameIgnoringCase(String left, String right) {
+        return left == null ? right == null : left.equalsIgnoreCase(right);
+    }
 }

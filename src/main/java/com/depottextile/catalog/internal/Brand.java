@@ -27,4 +27,8 @@ class Brand {
     Brand(String name) {
         this.name = name;
     }
+
+    void rename(String newName) {
+        this.name = newName;
+    }
 }
