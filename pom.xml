@@ -36,7 +36,7 @@
 
         <jacoco.line-coverage.minimum>0.80</jacoco.line-coverage.minimum>
         <!-- Share of the mutations a test must notice. Raise it when survivors are closed; never lower it. -->
-        <pitest.mutation.minimum>90</pitest.mutation.minimum>
+        <pitest.mutation.minimum>97</pitest.mutation.minimum>
     </properties>
 
     <dependencyManagement>
