@@ -74,7 +74,7 @@
             <property name="ignoreAnnotatedBy" value="SpringBootApplication"/>
         </module>
 
-        <!-- Project rules from CLAUDE.md -->
+        <!-- Project rules -->
         <module name="IllegalImport">
             <property name="illegalClasses" value="org.springframework.beans.factory.annotation.Autowired"/>
             <message key="import.illegal"

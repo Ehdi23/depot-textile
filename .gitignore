@@ -19,5 +19,6 @@ HELP.md
 .DS_Store
 data/
 
-### Claude Code (local settings and hooks) ###
+### Claude Code (local instructions, settings and hooks) ###
+CLAUDE.md
 .claude/
