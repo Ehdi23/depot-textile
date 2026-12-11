@@ -11,6 +11,14 @@ spring:
     problemdetails:
       enabled: true
 
+springdoc:
+  swagger-ui:
+    # The token typed in Authorize survives a reload of the page.
+    persist-authorization: true
+    doc-expansion: none
+    display-request-duration: true
+    try-it-out-enabled: true
+
 management:
   endpoints:
     web:

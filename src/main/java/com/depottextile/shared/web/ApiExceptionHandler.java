@@ -5,17 +5,24 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
@@ -32,6 +39,49 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, message("error.data-conflict", null, locale));
     }
 
+    @ExceptionHandler(PropertyReferenceException.class)
+    ProblemDetail handleUnknownSortField(PropertyReferenceException exception, Locale locale) {
+        return problem(HttpStatus.BAD_REQUEST, "error.sort.unknown-field", locale, exception.getPropertyName());
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    ProblemDetail handleMissingAuthentication(Locale locale) {
+        return problem(HttpStatus.UNAUTHORIZED, "error.authentication.required", locale);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ProblemDetail handleAccessDenied(Locale locale) {
+        return problem(HttpStatus.FORBIDDEN, "error.access.denied", locale);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException exception, HttpHeaders headers, HttpStatusCode status,
+            WebRequest request) {
+        ProblemDetail body = problem(status, "error.request.unreadable", request.getLocale());
+        return handleExceptionInternal(exception, body, headers, status, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(
+            TypeMismatchException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        String name = exception instanceof MethodArgumentTypeMismatchException argument
+                ? argument.getName()
+                : exception.getPropertyName();
+        ProblemDetail body = problem(status, "error.request.invalid-parameter", request.getLocale(), name,
+                String.valueOf(exception.getValue()));
+        return handleExceptionInternal(exception, body, headers, status, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMissingServletRequestParameter(
+            MissingServletRequestParameterException exception, HttpHeaders headers, HttpStatusCode status,
+            WebRequest request) {
+        ProblemDetail body = problem(status, "error.request.missing-parameter", request.getLocale(),
+                exception.getParameterName());
+        return handleExceptionInternal(exception, body, headers, status, request);
+    }
+
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException exception, HttpHeaders headers, HttpStatusCode status,
@@ -44,6 +94,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         body.setDetail(message("error.validation", null, request.getLocale()));
         body.setProperty("errors", errors);
         return handleExceptionInternal(exception, body, headers, status, request);
+    }
+
+    private ProblemDetail problem(HttpStatusCode status, String key, Locale locale, Object... arguments) {
+        return ProblemDetail.forStatusAndDetail(status, message(key, arguments, locale));
     }
 
     private String message(String key, Object[] arguments, Locale locale) {
