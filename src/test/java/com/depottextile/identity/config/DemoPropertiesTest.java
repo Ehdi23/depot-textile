@@ -93,6 +93,11 @@ class DemoPropertiesTest {
                 .doesNotContain("4821");
     }
 
+    @Test
+    void saysThatItsSecretsAreHiddenWhenPrinted() {
+        assertThat(new DemoProperties("a-long-enough-value", "4821")).hasToString("DemoProperties[secrets hidden]");
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties(DemoProperties.class)
     static class Demo {

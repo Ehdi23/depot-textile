@@ -9,8 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.depottextile.identity.Role;
+import com.depottextile.identity.UserDirectory;
 import com.depottextile.identity.entity.AppUser;
 import com.depottextile.identity.repository.AppUserRepository;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,6 +44,9 @@ class UserApiIT {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private UserDirectory directory;
 
     @Test
     void administratorCreatesAndListsUsers() throws Exception {
@@ -237,6 +242,15 @@ class UserApiIT {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"pin\": \"9876\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Utilisateur introuvable."));
+    }
+
+    @Test
+    void directoryGivesTheDisplayNameOfAUserToOtherModules() {
+        AppUser karim = users.saveAndFlush(
+                new AppUser("karim", "Karim B.", passwordEncoder.encode("caisse-2026"), Role.CASHIER));
+
+        assertThat(directory.displayNameOf(karim.getId())).contains("Karim B.");
+        assertThat(directory.displayNameOf(UUID.randomUUID())).isEmpty();
     }
 
     private AppUser save(String username, Role role) {

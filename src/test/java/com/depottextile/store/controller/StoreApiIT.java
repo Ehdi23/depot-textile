@@ -218,6 +218,39 @@ class StoreApiIT {
         assertThat(directory.findRegister(UUID.randomUUID())).isEmpty();
     }
 
+    @Test
+    void createsARegisterThatIsNotYetInService() throws Exception {
+        Store store = stores.saveAndFlush(new Store("ALG1", "Alger centre"));
+
+        mockMvc.perform(post("/api/stores/{id}/registers", store.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\": \"C1\", \"name\": \"Caisse 1\", \"active\": false}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.active").value(false));
+
+        assertThat(registers.findAll()).singleElement().satisfies(
+                register -> assertThat(register.isActive()).isFalse());
+    }
+
+    @Test
+    void changesTheCodeOfAStoreAndOfARegister() throws Exception {
+        Store store = stores.saveAndFlush(new Store("ALG1", "Alger centre"));
+        CashRegister register = registers.saveAndFlush(new CashRegister(store, "C1", "Caisse 1"));
+
+        mockMvc.perform(put("/api/stores/{id}", store.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"code\": \"alg2\", \"name\": \"Alger\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("ALG2"));
+        mockMvc.perform(put("/api/stores/{id}/registers/{registerId}", store.getId(), register.getId())
+                        .with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\": \"c9\", \"name\": \"Caisse 1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("C9"));
+
+        assertThat(store.getCode()).isEqualTo("ALG2");
+        assertThat(register.getCode()).isEqualTo("C9");
+    }
+
     private static RequestPostProcessor role(String role) {
         return jwt().authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }
