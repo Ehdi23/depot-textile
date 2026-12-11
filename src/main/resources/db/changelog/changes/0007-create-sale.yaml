@@ -1,0 +1,68 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0007-create-sale
+      author: depot-textile
+      comment: Sales at the register with their lines, and the sequence that numbers validated sales.
+      changes:
+        - createSequence:
+            sequenceName: sale_number_seq
+            startValue: 1
+            incrementBy: 1
+        - createTable:
+            tableName: sale
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_sale, nullable: false}}
+              - column: {name: version, type: bigint, constraints: {nullable: false}}
+              - column: {name: sale_number, type: varchar(20), constraints: {unique: true, uniqueConstraintName: uq_sale_number}}
+              - column:
+                  name: register_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_sale_register, references: cash_register(id)}
+              - column:
+                  name: store_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_sale_store, references: store(id)}
+              - column: {name: cashier_id, type: uuid, constraints: {nullable: false}}
+              - column: {name: status, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: hold_label, type: varchar(100)}
+              - column: {name: total, type: "numeric(12, 2)", constraints: {nullable: false}}
+              - column: {name: cash_received, type: "numeric(12, 2)"}
+              - column: {name: card_amount, type: "numeric(12, 2)"}
+              - column: {name: change_given, type: "numeric(12, 2)"}
+              - column: {name: created_at, type: timestamp with time zone, constraints: {nullable: false}}
+              - column: {name: completed_at, type: timestamp with time zone}
+        - createIndex:
+            tableName: sale
+            indexName: ix_sale_store_status
+            columns:
+              - column: {name: store_id}
+              - column: {name: status}
+        - createIndex:
+            tableName: sale
+            indexName: ix_sale_completed_at
+            columns:
+              - column: {name: completed_at}
+        - createTable:
+            tableName: sale_line
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_sale_line, nullable: false}}
+              - column:
+                  name: sale_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_sale_line_sale, references: sale(id)}
+              - column: {name: line_no, type: int, constraints: {nullable: false}}
+              - column:
+                  name: variant_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_sale_line_variant, references: product_variant(id)}
+              - column: {name: sku, type: varchar(60), constraints: {nullable: false}}
+              - column: {name: product_name, type: varchar(200), constraints: {nullable: false}}
+              - column: {name: size, type: varchar(30)}
+              - column: {name: colour, type: varchar(50)}
+              - column: {name: unit_price, type: "numeric(12, 2)", constraints: {nullable: false}}
+              - column: {name: quantity, type: int, constraints: {nullable: false}}
+        - createIndex:
+            tableName: sale_line
+            indexName: ix_sale_line_sale
+            columns:
+              - column: {name: sale_id}

@@ -1,0 +1,65 @@
+package com.depottextile.sales.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.depottextile.catalog.SellableVariant;
+import com.depottextile.shared.ConflictException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class SaleTest {
+
+    private static final Instant NOW = Instant.parse("2026-01-10T09:00:00Z");
+    private static final UUID CASHIER = UUID.randomUUID();
+
+    private final Sale sale = new Sale(UUID.randomUUID(), UUID.randomUUID(), CASHIER, NOW);
+    private final SellableVariant shirt = variant("1500.00");
+
+    @Test
+    void totalIsTheSumOfQuantityTimesThePriceReadAtTheScan() {
+        sale.addLine(shirt, 2);
+        sale.addLine(variant("999.50"), 1);
+        sale.addLine(shirt, 1);
+
+        assertThat(sale.getLines()).hasSize(2);
+        assertThat(sale.quantityOf(shirt.id())).isEqualTo(3);
+        assertThat(sale.getTotal()).isEqualByComparingTo("5499.50");
+    }
+
+    @Test
+    void changeIsWhatExceedsTheTotalAndOnlyCashCanExceedIt() {
+        sale.addLine(shirt, 1);
+
+        sale.complete("V-00000001", CASHIER, new BigDecimal("1000"), new BigDecimal("700"), NOW);
+
+        assertThat(sale.getChangeGiven()).isEqualByComparingTo("200.00");
+        assertThat(sale.getPaymentMode()).isEqualTo(PaymentMode.MIXED);
+        assertThat(sale.getStatus()).isEqualTo(SaleStatus.COMPLETED);
+        assertThat(sale.getCompletedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void completedSaleCanNoLongerChange() {
+        sale.addLine(shirt, 1);
+        sale.complete("V-00000001", CASHIER, new BigDecimal("1500"), BigDecimal.ZERO, NOW);
+
+        assertThatThrownBy(() -> sale.addLine(shirt, 1)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(sale::abandon).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> sale.hold("plus tard")).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> sale.complete("V-00000002", CASHIER, new BigDecimal("1500"), BigDecimal.ZERO, NOW))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void saleWithoutPaymentHasNoPaymentMode() {
+        assertThat(sale.getPaymentMode()).isNull();
+    }
+
+    private static SellableVariant variant(String price) {
+        return new SellableVariant(UUID.randomUUID(), "SKU", null, "M", "Noir", UUID.randomUUID(), "P-000001",
+                "T-shirt", new BigDecimal(price), true);
+    }
+}
