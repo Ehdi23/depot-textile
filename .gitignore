@@ -1,0 +1,20 @@
+target/
+.mvn/wrapper/maven-wrapper.jar
+HELP.md
+.env
+
+### IDE ###
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated/
+
+### OS ###
+.DS_Store
+data/

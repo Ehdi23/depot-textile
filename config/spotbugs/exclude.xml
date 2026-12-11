@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs exclusions. Keep this list short: each entry needs a reason.
+  Do not add an entry to silence a real finding; fix the code.
+-->
+<FindBugsFilter>
+    <!-- Spring injects shared singletons through constructors: storing them is the intent. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>
