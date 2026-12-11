@@ -10,11 +10,8 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Holds the key that signs the access tokens of one installation.
- *
- * <p>The application runs in a shop without a network, so no external identity provider can
- * hold the key. It is generated on the first start and kept in the data directory: tokens stay
- * valid across restarts, and no secret has to be typed or shipped with the installer.
+ * A shop has no network, so no external identity provider can hold the signing key: it is
+ * generated on the first start and kept in the data directory, so tokens survive a restart.
  */
 final class SigningKeyStore {
 

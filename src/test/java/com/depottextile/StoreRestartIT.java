@@ -11,9 +11,8 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Guards the daily life of a shop computer: it is switched off every evening, so the application
- * must start again on the data directory it already wrote, without replaying its migrations and
- * with the same signing key.
+ * A shop computer is switched off every evening: the application must start again on the data
+ * directory it already wrote, without replaying its migrations and with the same signing key.
  */
 class StoreRestartIT {
 

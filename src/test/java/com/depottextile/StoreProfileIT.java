@@ -13,10 +13,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/**
- * Guards the {@code store} profile, the one that runs in the shops: the application starts on a
- * fresh data directory, creates its H2 database file and its signing key there.
- */
+/** Guards the profile of the shops: a fresh data directory gets its H2 file and its signing key. */
 @SpringBootTest
 @ActiveProfiles("store")
 class StoreProfileIT {

@@ -9,11 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
-/**
- * Guards the portability of the schema: the same Liquibase changesets must run on PostgreSQL
- * and satisfy Hibernate validation there. The shops run H2 today because of their Windows
- * version; this test keeps the door open to PostgreSQL (central server, newer shop computers).
- */
+/** Guards the portability of the schema: the same changesets must run on PostgreSQL. */
 @SpringBootTest
 @ActiveProfiles("local")
 @Import(TestcontainersConfiguration.class)

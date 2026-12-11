@@ -3,9 +3,6 @@ package com.depottextile;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/**
- * Entry point of the depot-textile API.
- */
 @SpringBootApplication
 public class DepotTextileApplication {
 

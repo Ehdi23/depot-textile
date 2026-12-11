@@ -143,6 +143,11 @@ Performance:
 ## Code conventions
 
 - Code, comments, commit messages and documentation are in English.
+- No useless comment. Names and small methods explain the code; a comment is kept only for a
+  non-obvious why (a constraint, a trap, a decision that must not be undone). In a Java file,
+  comment lines never exceed 10 % of the code lines: `python3 config/comments/comment-ratio.py src`
+  checks it, and the `comments` job of the CI fails otherwise. Delete comments to pass; never pad
+  the file or raise the limit.
 - Text shown to the user is French, with Arabic planned. Never hard-code a user-facing message:
   use a message key resolved through Spring's `MessageSource` (`messages_fr.properties`), so a
   language can be added without touching the code.
@@ -221,7 +226,7 @@ Performance:
 
 | Stage    | Jobs                                   | Guarantees                                         |
 |----------|----------------------------------------|----------------------------------------------------|
-| quality  | `checkstyle`                           | Zero style violation                               |
+| quality  | `checkstyle`, `comments`               | Zero style violation; comments under 10 % of the code |
 | security | `secrets`, `dependencies`, `spotbugs`  | No committed secret, vulnerable dependency or insecure API |
 | test     | `test`                                 | `./mvnw verify`: tests, module boundaries, coverage |
 | build    | `build`                                | The tested jar starts on Windows with the `store` profile, is healthy, and refuses an unauthenticated call |
