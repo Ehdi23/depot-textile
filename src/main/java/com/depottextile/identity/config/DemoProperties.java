@@ -1,14 +1,34 @@
 package com.depottextile.identity.config;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
+import java.nio.charset.StandardCharsets;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.validation.annotation.Validated;
 
-@Validated
 @ConfigurationProperties("depot-textile.demo")
-public record DemoProperties(
-        @NotBlank @Size(min = 8, max = 100) String password,
-        @Pattern(regexp = "|\\d{4,8}") String pin) {
+public record DemoProperties(String password, String pin) {
+
+    private static final int SHORTEST_PASSWORD = 8;
+    private static final int MOST_BYTES_BCRYPT_HASHES = 72;
+
+    /** Checked by hand: a Bean Validation failure at binding prints the refused value in the log. */
+    public void requireUsable() {
+        if (password == null || password.isBlank()) {
+            throw new IllegalStateException("The demo profile needs a password: set DEMO_PASSWORD");
+        }
+        if (password.length() < SHORTEST_PASSWORD
+                || password.getBytes(StandardCharsets.UTF_8).length > MOST_BYTES_BCRYPT_HASHES) {
+            throw new IllegalStateException("DEMO_PASSWORD must have at least 8 characters and at most 72 bytes");
+        }
+        if (hasPin() && !pin.matches("\\d{4,8}")) {
+            throw new IllegalStateException("DEMO_PIN must have 4 to 8 digits");
+        }
+    }
+
+    public boolean hasPin() {
+        return pin != null && !pin.isEmpty();
+    }
+
+    @Override
+    public String toString() {
+        return "DemoProperties[secrets hidden]";
+    }
 }

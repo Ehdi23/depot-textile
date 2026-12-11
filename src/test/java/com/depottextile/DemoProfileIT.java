@@ -103,4 +103,15 @@ class DemoProfileIT {
         assertThat(unexplained).isZero();
         assertThat(jdbc.queryForObject("select count(*) from stock_level", Integer.class)).isPositive();
     }
+
+    @Test
+    void everyDemoMovementIsACorrectionWithItsReasonAndTheStockItLeft() {
+        Integer wrong = jdbc.queryForObject("""
+                select count(*) from stock_movement m
+                join stock_level l on l.variant_id = m.variant_id and l.store_id = m.store_id
+                where m.type <> 'CORRECTION' or m.reason is null or m.quantity_after <> l.quantity
+                """, Integer.class);
+
+        assertThat(wrong).isZero();
+    }
 }

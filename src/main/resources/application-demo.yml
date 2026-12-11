@@ -1,7 +1,7 @@
 # Demonstration data for exploring the API by hand: accounts, a store, registers, products, stock.
-# Use it with `local`, never in a shop (DemoProfileGuard refuses `store`). The data is reloaded
-# at each start. The password of the demo accounts comes from the environment: none is in the
-# repository, and a missing DEMO_PASSWORD stops the startup.
+# Use it with `local`, never in a shop: DemoProfileGuard refuses `store` and any database that
+# is not in memory. The data is reloaded at each start. The password of the demo accounts comes
+# from the environment: none is in the repository, and a missing DEMO_PASSWORD stops the startup.
 spring:
   datasource:
     # Its own database: the tests of the `local` profile need an empty one in the same JVM.
@@ -11,7 +11,7 @@ spring:
 
 depot-textile:
   demo:
-    # Empty when missing, so that validation stops the startup. Without the default, Spring would
+    # Empty when missing, and then refused (DemoProperties). Without the default, Spring would
     # keep the text of the placeholder as the password: a password anyone can read here.
     password: ${DEMO_PASSWORD:}
     pin: ${DEMO_PIN:}
