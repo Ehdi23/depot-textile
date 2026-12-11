@@ -16,7 +16,7 @@ import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -105,17 +105,18 @@ class Product {
         this.salePrice = salePrice;
     }
 
-    /**
-     * Adds a variant. An article without sizes or colours has a single variant whose size and
-     * colour are {@code null}.
-     */
+    /** An article without sizes or colours has a single variant whose size and colour are null. */
     ProductVariant addVariant(String sku, String size, String colour, String barcode) {
         ProductVariant variant = new ProductVariant(this, sku, size, colour, barcode);
         variants.add(variant);
         return variant;
     }
 
-    List<ProductVariant> getVariants() {
-        return Collections.unmodifiableList(variants);
+    boolean hasVariant(String size, String colour) {
+        return variants.stream().anyMatch(variant -> variant.isSameCombination(size, colour));
+    }
+
+    public List<ProductVariant> getVariants() {
+        return variants.stream().sorted(Comparator.comparing(ProductVariant::getSku)).toList();
     }
 }

@@ -24,4 +24,13 @@ class PostgresCompatibilityIT {
             assertThat(connection.getMetaData().getDatabaseProductName()).isEqualTo("PostgreSQL");
         }
     }
+
+    @Test
+    void numbersGeneratedProductReferencesOnPostgreSql() throws Exception {
+        try (var connection = dataSource.getConnection();
+                var result = connection.createStatement().executeQuery("select nextval('product_reference_seq')")) {
+            assertThat(result.next()).isTrue();
+            assertThat(result.getLong(1)).isPositive();
+        }
+    }
 }
