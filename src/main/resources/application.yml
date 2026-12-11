@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: depot-textile
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+depot-textile:
+  # Everything the installation must keep: database, signing key, later backups and photos.
+  data-dir: ./data
+  security:
+    signing-key-file: ${depot-textile.data-dir}/security/token-signing.key

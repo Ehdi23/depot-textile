@@ -1,0 +1,17 @@
+# Production, in the shop: the API runs on a shop computer and keeps its data in a local H2
+# file, so the registers work without internet. The data directory and the database password
+# come from the environment (or from an application.yml placed next to the jar).
+# A missing DB_PASSWORD stops the startup.
+depot-textile:
+  data-dir: ${DEPOT_TEXTILE_DATA_DIR:./data}
+
+spring:
+  datasource:
+    # Keep these H2 options (guarded by StoreRestartIT):
+    # - no DATABASE_TO_LOWER: with it, Liquibase does not find its own tables on the second
+    #   start and the application refuses to restart;
+    # - DB_CLOSE_ON_EXIT=FALSE: Spring closes the database, after the last write, instead of H2
+    #   closing it first when the computer shuts the application down.
+    url: jdbc:h2:file:${depot-textile.data-dir}/db/depot-textile;MODE=PostgreSQL;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_ON_EXIT=FALSE
+    username: ${DB_USERNAME:depot}
+    password: ${DB_PASSWORD}
