@@ -1,5 +1,6 @@
 package com.depottextile.catalog.internal;
 
+import com.depottextile.catalog.SellableVariant;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -23,5 +24,12 @@ interface CatalogMapper {
     @Mapping(target = "productName", source = "product.name")
     @Mapping(target = "salePrice", source = "product.salePrice")
     @Mapping(target = "active", expression = "java(variant.isActive() && variant.getProduct().isActive())")
-    SellableVariantResponse toSellable(ProductVariant variant);
+    SellableVariant toSellable(ProductVariant variant);
+
+    @Mapping(target = "variantId", source = "id")
+    @Mapping(target = "qrContent", source = "id")
+    @Mapping(target = "productReference", source = "product.reference")
+    @Mapping(target = "productName", source = "product.name")
+    @Mapping(target = "salePrice", source = "product.salePrice")
+    ShelfLabelResponse toLabel(ProductVariant variant);
 }
