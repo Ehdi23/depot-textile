@@ -13,6 +13,7 @@ import com.depottextile.sales.SaleCompleted;
 import com.depottextile.testsupport.ShopFixture;
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -302,6 +303,68 @@ class SaleApiIT {
                 .andExpect(jsonPath("$.detail").value("Cette caisse ou sa boutique est désactivée."));
     }
 
+    @Test
+    void refusesAnArticleThatWasDeactivated() throws Exception {
+        UUID product = productOf("Article SHIRT-M");
+        mockMvc.perform(put("/api/products/{id}/variants/{variant}", product, shirt).with(role("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"barcode\": \"%s\", \"active\": false}".formatted(SHIRT_BARCODE)))
+                .andExpect(status().isOk());
+        UUID sale = openSale(register);
+
+        scan(sale, SHIRT_BARCODE).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cet article n'est plus en vente."));
+        scan(sale, shirt.toString()).andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
+                .andExpect(jsonPath("$.lines.length()").value(0));
+        expectStock(shirt, 5);
+    }
+
+    @Test
+    void refusesAnArticleWhoseProductWasDeactivated() throws Exception {
+        mockMvc.perform(put("/api/products/{id}", productOf("Article DRESS-M")).with(role("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"name": "Article DRESS-M", "purchasePrice": 100.00, "salePrice": 2500.00,
+                                 "alertThreshold": 0, "active": false}
+                                """))
+                .andExpect(status().isOk());
+        UUID sale = openSale(register);
+
+        scan(sale, "DRESS-M").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cet article n'est plus en vente."));
+        scan(sale, SHIRT_BARCODE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines.length()").value(1));
+    }
+
+    @Test
+    void refusesASaleOnARegisterWhoseStoreIsDeactivated() throws Exception {
+        mockMvc.perform(put("/api/stores/{id}", store).with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\": \"ALG1\", \"name\": \"Boutique ALG1\", \"active\": false}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/sales").with(role("CASHIER")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"registerId\": \"%s\"}".formatted(register)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette caisse ou sa boutique est désactivée."));
+    }
+
+    @Test
+    void refusesToRemoveALineFromAHeldSale() throws Exception {
+        UUID sale = openSale(register);
+        scan(sale, SHIRT_BARCODE);
+        UUID line = lineOf(sale);
+        mockMvc.perform(post("/api/sales/{id}/hold", sale).with(role("CASHIER"))).andExpect(status().isOk());
+
+        mockMvc.perform(delete("/api/sales/{id}/lines/{line}", sale, line).with(role("CASHIER")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette vente n'est plus en cours."));
+
+        mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
+                .andExpect(jsonPath("$.lines.length()").value(1))
+                .andExpect(jsonPath("$.total").value(1500.00));
+    }
+
     private UUID openSale(UUID registerId) throws Exception {
         String response = mockMvc.perform(post("/api/sales").with(role("CASHIER"))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -323,6 +386,13 @@ class SaleApiIT {
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"cashReceived": %s, "cardAmount": %s}
                         """.formatted(cash, card)));
+    }
+
+    private UUID productOf(String name) throws Exception {
+        String response = mockMvc.perform(get("/api/products").with(role("MANAGER")))
+                .andReturn().getResponse().getContentAsString();
+        List<String> ids = JsonPath.read(response, "$.content[?(@.name == '%s')].id".formatted(name));
+        return UUID.fromString(ids.get(0));
     }
 
     private UUID lineOf(UUID sale) throws Exception {

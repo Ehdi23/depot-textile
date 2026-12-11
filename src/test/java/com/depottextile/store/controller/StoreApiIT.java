@@ -73,6 +73,58 @@ class StoreApiIT {
     }
 
     @Test
+    void managerCannotUpdateStore() throws Exception {
+        Store store = stores.saveAndFlush(new Store("ALG1", "Alger centre"));
+
+        mockMvc.perform(put("/api/stores/{id}", store.getId()).with(role("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\": \"ORN1\", \"name\": \"Oran\", \"active\": false}"))
+                .andExpect(status().isForbidden());
+
+        Store unchanged = stores.findById(store.getId()).orElseThrow();
+        assertThat(unchanged.getCode()).isEqualTo("ALG1");
+        assertThat(unchanged.getName()).isEqualTo("Alger centre");
+        assertThat(unchanged.isActive()).isTrue();
+    }
+
+    @Test
+    void managerCannotUpdateRegister() throws Exception {
+        Store store = stores.saveAndFlush(new Store("ALG1", "Alger centre"));
+        CashRegister register = registers.saveAndFlush(new CashRegister(store, "C1", "Caisse 1"));
+
+        mockMvc.perform(put("/api/stores/{id}/registers/{registerId}", store.getId(), register.getId())
+                        .with(role("MANAGER")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\": \"C9\", \"name\": \"Caisse entrée\", \"active\": false}"))
+                .andExpect(status().isForbidden());
+
+        CashRegister unchanged = registers.findById(register.getId()).orElseThrow();
+        assertThat(unchanged.getCode()).isEqualTo("C1");
+        assertThat(unchanged.getName()).isEqualTo("Caisse 1");
+        assertThat(unchanged.isActive()).isTrue();
+    }
+
+    @Test
+    void refusesToGiveStoreOrRegisterTheCodeOfAnother() throws Exception {
+        Store algiers = stores.saveAndFlush(new Store("ALG1", "Alger centre"));
+        stores.saveAndFlush(new Store("ORN1", "Oran"));
+        registers.saveAndFlush(new CashRegister(algiers, "C1", "Caisse 1"));
+        CashRegister second = registers.saveAndFlush(new CashRegister(algiers, "C2", "Caisse 2"));
+
+        mockMvc.perform(put("/api/stores/{id}", algiers.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"code\": \"orn1\", \"name\": \"Alger\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Une boutique porte déjà le code « ORN1 »."));
+        mockMvc.perform(put("/api/stores/{id}/registers/{registerId}", algiers.getId(), second.getId())
+                        .with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\": \"C1\", \"name\": \"Caisse 2\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette boutique a déjà une caisse « C1 »."));
+
+        assertThat(algiers.getCode()).isEqualTo("ALG1");
+        assertThat(second.getCode()).isEqualTo("C2");
+    }
+
+    @Test
     void rejectsStoreCodeAlreadyUsedAndMissingName() throws Exception {
         stores.saveAndFlush(new Store("ALG1", "Alger centre"));
 

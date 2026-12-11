@@ -20,6 +20,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,6 +61,24 @@ class UserApiIT {
         AppUser karim = users.findByUsername("karim").orElseThrow();
         assertThat(karim.getPinHash()).doesNotContain("4321");
         assertThat(passwordEncoder.matches("4321", karim.getPinHash())).isTrue();
+    }
+
+    @Test
+    void createdUserHasHashedPasswordAndPinAndLogsInWithThem() throws Exception {
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content(KARIM.formatted(", \"pin\": \"4321\"")))
+                .andExpect(status().isCreated());
+
+        users.flush();
+        AppUser karim = users.findByUsername("karim").orElseThrow();
+        assertThat(karim.getPasswordHash()).doesNotContain("caisse-2026").startsWith("{bcrypt}");
+        assertThat(karim.getPinHash()).doesNotContain("4321").startsWith("{bcrypt}");
+        logIn("login", "password", "caisse-2026").andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.user.username").value("karim"));
+        logIn("pin-login", "pin", "4321").andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+        logIn("login", "password", karim.getPasswordHash()).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -133,6 +152,61 @@ class UserApiIT {
     }
 
     @Test
+    void changedPasswordAndPinAreHashedAndReplaceTheOldOnesAtLogin() throws Exception {
+        AppUser karim = save("karim", Role.CASHIER);
+        karim.changePinHash(passwordEncoder.encode("4321"));
+
+        mockMvc.perform(put("/api/users/{id}/password", karim.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\": \"nouveau-2026\"}"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(put("/api/users/{id}/pin", karim.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"pin\": \"9876\"}"))
+                .andExpect(status().isNoContent());
+
+        users.flush();
+        assertThat(karim.getPasswordHash()).doesNotContain("nouveau-2026").startsWith("{bcrypt}");
+        assertThat(karim.getPinHash()).doesNotContain("9876").startsWith("{bcrypt}");
+        logIn("login", "password", "nouveau-2026").andExpect(status().isOk());
+        logIn("pin-login", "pin", "9876").andExpect(status().isOk());
+        logIn("login", "password", "caisse-2026").andExpect(status().isUnauthorized());
+        logIn("pin-login", "pin", "4321").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void managerCannotChangeAUserOrItsPasswordOrPin() throws Exception {
+        AppUser karim = save("karim", Role.CASHIER);
+        String oldHash = karim.getPasswordHash();
+
+        mockMvc.perform(put("/api/users/{id}", karim.getId()).with(role("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\": \"Karim\", \"role\": \"ADMIN\", \"active\": true}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/users/{id}/password", karim.getId()).with(role("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\": \"nouveau-2026\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/users/{id}/pin", karim.getId()).with(role("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"pin\": \"9876\"}"))
+                .andExpect(status().isForbidden());
+
+        assertThat(karim.getRole()).isEqualTo(Role.CASHIER);
+        assertThat(karim.getPasswordHash()).isEqualTo(oldHash);
+        assertThat(karim.getPinHash()).isNull();
+    }
+
+    @Test
+    void refusesToDeactivateTheLastActiveAdministrator() throws Exception {
+        AppUser amina = save("amina", Role.ADMIN);
+
+        mockMvc.perform(put("/api/users/{id}", amina.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\": \"Amina\", \"role\": \"ADMIN\", \"active\": false}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("L'installation doit garder au moins un administrateur actif."));
+
+        assertThat(amina.isActive()).isTrue();
+    }
+
+    @Test
     void answersNotFoundForUnknownUser() throws Exception {
         mockMvc.perform(put("/api/users/{id}/pin", java.util.UUID.randomUUID()).with(role("ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"pin\": \"9876\"}"))
@@ -142,6 +216,11 @@ class UserApiIT {
 
     private AppUser save(String username, Role role) {
         return users.saveAndFlush(new AppUser(username, username, passwordEncoder.encode("caisse-2026"), role));
+    }
+
+    private ResultActions logIn(String endpoint, String secretName, String secret) throws Exception {
+        return mockMvc.perform(post("/api/auth/" + endpoint).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\": \"karim\", \"%s\": \"%s\"}".formatted(secretName, secret)));
     }
 
     private static RequestPostProcessor role(String role) {

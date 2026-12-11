@@ -129,6 +129,45 @@ class CategoryAndBrandApiIT {
     }
 
     @Test
+    void cashierCannotRenameOrDeleteCategory() throws Exception {
+        Category category = categories.saveAndFlush(new Category("T-shirts"));
+
+        mockMvc.perform(put("/api/categories/{id}", category.getId()).with(cashier())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Tee-shirts\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(categories.findById(category.getId()).orElseThrow().getName()).isEqualTo("T-shirts");
+
+        mockMvc.perform(delete("/api/categories/{id}", category.getId()).with(cashier()))
+                .andExpect(status().isForbidden());
+        assertThat(categories.findById(category.getId())).isPresent();
+    }
+
+    @Test
+    void cashierCannotRenameOrDeleteBrand() throws Exception {
+        Brand brand = brands.saveAndFlush(new Brand("Atlas"));
+
+        mockMvc.perform(put("/api/brands/{id}", brand.getId()).with(cashier())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Atlas Sport\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(brands.findById(brand.getId()).orElseThrow().getName()).isEqualTo("Atlas");
+
+        mockMvc.perform(delete("/api/brands/{id}", brand.getId()).with(cashier()))
+                .andExpect(status().isForbidden());
+        assertThat(brands.findById(brand.getId())).isPresent();
+    }
+
+    @Test
+    void refusesToRenameBrandToNameOfAnother() throws Exception {
+        brands.saveAndFlush(new Brand("Zara"));
+        Brand brand = brands.saveAndFlush(new Brand("Atlas"));
+
+        mockMvc.perform(put("/api/brands/{id}", brand.getId()).with(manager())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"ZARA\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Une marque porte déjà le nom « ZARA »."));
+    }
+
+    @Test
     void refusesToRenameCategoryToNameOfAnother() throws Exception {
         categories.saveAndFlush(new Category("Pantalons"));
         Category category = categories.saveAndFlush(new Category("T-shirts"));

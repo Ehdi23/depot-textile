@@ -61,6 +61,20 @@ class AuthApiIT {
     }
 
     @Test
+    void firstAdministratorLogsInWithThePasswordChosenAtSetup() throws Exception {
+        post("/api/auth/setup", "{\"username\": \"gerant\", \"displayName\": \"Le gérant\", \"password\": \""
+                + PASSWORD + "\"}")
+                .andExpect(status().isCreated());
+
+        users.flush();
+        String hash = users.findByUsername("gerant").orElseThrow().getPasswordHash();
+        assertThat(hash).doesNotContain(PASSWORD).startsWith("{bcrypt}");
+        login("gerant", PASSWORD).andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("ADMIN"));
+        login("gerant", hash).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void logsInAndUsesTheTokenOnTheApi() throws Exception {
         save("amina", Role.ADMIN);
 
