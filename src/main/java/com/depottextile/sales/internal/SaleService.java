@@ -1,0 +1,164 @@
+package com.depottextile.sales.internal;
+
+import com.depottextile.catalog.SellableVariant;
+import com.depottextile.catalog.VariantCatalog;
+import com.depottextile.identity.CurrentUser;
+import com.depottextile.identity.UserDirectory;
+import com.depottextile.inventory.InsufficientStockException;
+import com.depottextile.inventory.StockChange;
+import com.depottextile.inventory.StockLedger;
+import com.depottextile.inventory.StockMovementType;
+import com.depottextile.sales.SaleCompleted;
+import com.depottextile.shared.ConflictException;
+import com.depottextile.shared.InvalidReferenceException;
+import com.depottextile.shared.NotFoundException;
+import com.depottextile.store.RegisterInfo;
+import com.depottextile.store.StoreDirectory;
+import java.time.Clock;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+class SaleService {
+
+    private static final String STOCK_DOCUMENT_TYPE = "SALE";
+
+    private final SaleRepository sales;
+    private final SaleMapper mapper;
+    private final VariantCatalog catalog;
+    private final StoreDirectory stores;
+    private final StockLedger stock;
+    private final UserDirectory users;
+    private final CurrentUser currentUser;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    SaleResponse open(OpenSaleRequest request) {
+        RegisterInfo register = stores.findRegister(request.registerId())
+                .orElseThrow(() -> new InvalidReferenceException("sales.register.unknown"));
+        if (!register.active() || !register.store().active()) {
+            throw new ConflictException("sales.register.inactive");
+        }
+        Sale sale = new Sale(register.id(), register.store().id(), currentUser.id(), clock.instant());
+        return response(sales.saveAndFlush(sale));
+    }
+
+    @Transactional(readOnly = true)
+    SaleResponse get(UUID id) {
+        return response(find(id));
+    }
+
+    @Transactional(readOnly = true)
+    Page<HeldSaleResponse> held(UUID storeId, Pageable pageable) {
+        return sales.findByStoreIdAndStatus(storeId, SaleStatus.HELD, pageable).map(mapper::toHeld);
+    }
+
+    SaleResponse addLine(UUID id, LineRequest request) {
+        Sale sale = find(id);
+        sale.requireOpen();
+        SellableVariant variant = catalog.findByScan(request.scan())
+                .orElseThrow(() -> new NotFoundException("sales.article.unknown"));
+        if (!variant.active()) {
+            throw new ConflictException("sales.article.inactive");
+        }
+        refuseWhenStockIsShort(sale, variant.id(), sale.quantityOf(variant.id()) + request.quantity());
+        sale.addLine(variant, request.quantity());
+        return response(sales.saveAndFlush(sale));
+    }
+
+    SaleResponse changeQuantity(UUID id, UUID lineId, QuantityRequest request) {
+        Sale sale = find(id);
+        sale.requireOpen();
+        refuseWhenStockIsShort(sale, sale.line(lineId).getVariantId(), request.quantity());
+        sale.changeQuantity(lineId, request.quantity());
+        return response(sale);
+    }
+
+    SaleResponse removeLine(UUID id, UUID lineId) {
+        Sale sale = find(id);
+        sale.removeLine(lineId);
+        return response(sales.saveAndFlush(sale));
+    }
+
+    SaleResponse hold(UUID id, HoldRequest request) {
+        Sale sale = find(id);
+        sale.hold(request == null ? null : request.label());
+        return response(sale);
+    }
+
+    SaleResponse resume(UUID id) {
+        Sale sale = find(id);
+        sale.resume();
+        return response(sale);
+    }
+
+    SaleResponse abandon(UUID id) {
+        Sale sale = find(id);
+        sale.abandon();
+        return response(sale);
+    }
+
+    SaleResponse pay(UUID id, PaymentRequest request) {
+        Sale sale = find(id);
+        sale.requirePayableWith(request.cashReceived(), request.cardAmount());
+        UUID cashierId = currentUser.id();
+        takeFromStock(sale, cashierId);
+        String number = String.format("V-%08d", sales.nextNumber());
+        sale.complete(number, cashierId, request.cashReceived(), request.cardAmount(), clock.instant());
+        events.publishEvent(new SaleCompleted(sale.getId(), number, sale.getStoreId(), sale.getRegisterId(),
+                cashierId, sale.getTotal(), sale.getTotal().subtract(sale.getCardAmount()), sale.getCardAmount(),
+                sale.getCompletedAt()));
+        return response(sale);
+    }
+
+    @Transactional(readOnly = true)
+    ReceiptResponse receipt(UUID id) {
+        Sale sale = find(id);
+        if (sale.getStatus() != SaleStatus.COMPLETED) {
+            throw new ConflictException("sales.sale.not-completed");
+        }
+        RegisterInfo register = stores.findRegister(sale.getRegisterId()).orElseThrow();
+        return mapper.toReceipt(sale, register, users.displayNameOf(sale.getCashierId()).orElse(null));
+    }
+
+    private void takeFromStock(Sale sale, UUID cashierId) {
+        List<SaleLine> inLockOrder = sale.getLines().stream()
+                .sorted(Comparator.comparing(SaleLine::getVariantId))
+                .toList();
+        for (SaleLine line : inLockOrder) {
+            stock.apply(new StockChange(line.getVariantId(), sale.getStoreId(), -line.getQuantity(),
+                    StockMovementType.SALE, cashierId, STOCK_DOCUMENT_TYPE, sale.getId(), null));
+        }
+    }
+
+    private void refuseWhenStockIsShort(Sale sale, UUID variantId, int wanted) {
+        int available = stock.quantityOf(variantId, sale.getStoreId());
+        if (available < wanted) {
+            throw new InsufficientStockException(available);
+        }
+    }
+
+    private SaleResponse response(Sale sale) {
+        boolean unpaid = sale.getStatus() == SaleStatus.OPEN || sale.getStatus() == SaleStatus.HELD;
+        Set<UUID> shortOfStock = !unpaid ? Set.of() : sale.getLines().stream()
+                .filter(line -> stock.quantityOf(line.getVariantId(), sale.getStoreId()) < line.getQuantity())
+                .map(SaleLine::getVariantId)
+                .collect(Collectors.toSet());
+        return mapper.toResponse(sale, shortOfStock);
+    }
+
+    private Sale find(UUID id) {
+        return sales.findWithLinesById(id).orElseThrow(() -> new NotFoundException("sales.sale.not-found"));
+    }
+}
