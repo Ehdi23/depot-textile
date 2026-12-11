@@ -1,0 +1,62 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0006-create-stock-level-and-movement
+      author: depot-textile
+      comment: Stock per variant and per store, and the journal of every change of it.
+      changes:
+        - createTable:
+            tableName: stock_level
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_stock_level, nullable: false}}
+              - column: {name: version, type: bigint, constraints: {nullable: false}}
+              - column:
+                  name: variant_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_stock_level_variant, references: product_variant(id)}
+              - column:
+                  name: store_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_stock_level_store, references: store(id)}
+              - column: {name: quantity, type: int, constraints: {nullable: false}}
+        - addUniqueConstraint:
+            tableName: stock_level
+            columnNames: variant_id, store_id
+            constraintName: uq_stock_level_variant_store
+        - sql:
+            sql: alter table stock_level add constraint ck_stock_level_not_negative check (quantity >= 0)
+        - createIndex:
+            tableName: stock_level
+            indexName: ix_stock_level_store
+            columns:
+              - column: {name: store_id}
+        - createTable:
+            tableName: stock_movement
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_stock_movement, nullable: false}}
+              - column:
+                  name: variant_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_stock_movement_variant, references: product_variant(id)}
+              - column:
+                  name: store_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_stock_movement_store, references: store(id)}
+              - column: {name: type, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: quantity, type: int, constraints: {nullable: false}}
+              - column: {name: quantity_after, type: int, constraints: {nullable: false}}
+              - column: {name: user_id, type: uuid, constraints: {nullable: false}}
+              - column: {name: occurred_at, type: timestamp with time zone, constraints: {nullable: false}}
+              - column: {name: document_type, type: varchar(30)}
+              - column: {name: document_id, type: uuid}
+              - column: {name: reason, type: varchar(300)}
+        - createIndex:
+            tableName: stock_movement
+            indexName: ix_stock_movement_variant_store
+            columns:
+              - column: {name: variant_id}
+              - column: {name: store_id}
+        - createIndex:
+            tableName: stock_movement
+            indexName: ix_stock_movement_occurred_at
+            columns:
+              - column: {name: occurred_at}
