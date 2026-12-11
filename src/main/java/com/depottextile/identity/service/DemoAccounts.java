@@ -1,0 +1,37 @@
+package com.depottextile.identity.service;
+
+import com.depottextile.identity.config.DemoProperties;
+import com.depottextile.identity.entity.AppUser;
+import com.depottextile.identity.repository.AppUserRepository;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+
+/** Runs before the web server accepts a request: a login must never meet an account that is not ready. */
+@Component
+@Profile("demo")
+@EnableConfigurationProperties(DemoProperties.class)
+@RequiredArgsConstructor
+public class DemoAccounts implements SmartInitializingSingleton {
+
+    private final AppUserRepository users;
+    private final PasswordEncoder passwordEncoder;
+    private final DemoProperties properties;
+
+    @Override
+    public void afterSingletonsInstantiated() {
+        boolean hasPin = properties.pin() != null && !properties.pin().isEmpty();
+        List<AppUser> accounts = users.findAll();
+        for (AppUser user : accounts) {
+            user.changePasswordHash(passwordEncoder.encode(properties.password()));
+            if (hasPin) {
+                user.changePinHash(passwordEncoder.encode(properties.pin()));
+            }
+        }
+        users.saveAll(accounts);
+    }
+}
