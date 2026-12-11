@@ -3,7 +3,7 @@
 # Stages (a "stage" is a group of jobs; the order comes from `needs`, not from this file):
 #   quality  -> checkstyle, comments
 #   security -> secrets, dependencies, spotbugs
-#   test     -> test
+#   test     -> test, mutation
 #   build    -> build            (waits for the three stages above; runs on Windows)
 #   ci-gate                      (the ONLY job to mark as required in branch protection)
 #
@@ -129,6 +129,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  mutation:
+    name: test / mutation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-java-maven
+        with:
+          cache-scope: mutation
+      # Guarantees: the tests notice a change of behaviour, not only run the lines. PIT inverts a
+      # condition, removes a call or replaces a returned value, one at a time, and runs the tests
+      # that cover it; the job fails under the threshold `pitest.mutation.minimum` of the pom.
+      # Do not lower that threshold or exclude a class to pass: add the missing test (the report
+      # names each surviving mutation). PIT does not see annotations or configuration files: role
+      # checks and settings are covered by ordinary tests, not by this job.
+      - run: ./mvnw -B -ntp -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage -Dcheckstyle.skip
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report
+          path: target/pit-reports/
+          retention-days: 7
+
   build:
     name: build / windows smoke
     needs: [checkstyle, comments, secrets, dependencies, spotbugs, test]
@@ -187,7 +210,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [checkstyle, comments, secrets, dependencies, spotbugs, test, build]
+    needs: [checkstyle, comments, secrets, dependencies, spotbugs, test, mutation, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
