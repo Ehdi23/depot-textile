@@ -82,6 +82,31 @@ class UserApiIT {
     }
 
     @Test
+    void refusesAPasswordLongerThanWhatCanBeHashed() throws Exception {
+        String user = "{\"username\": \"long\", \"displayName\": \"L\", \"role\": \"CASHIER\", \"password\": \"%s\"}";
+        AppUser karim = save("karim", Role.CASHIER);
+
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content(user.formatted("p".repeat(73))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value("Le mot de passe est trop long (72 octets au plus)."));
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content(user.formatted("é".repeat(37))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/users/{id}/password", karim.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"%s\"}".formatted("p".repeat(90))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/auth/setup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"a\", \"displayName\": \"A\", \"password\": \"%s\"}"
+                                .formatted("p".repeat(73))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content(user.formatted("p".repeat(72))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void managerCannotManageUsers() throws Exception {
         mockMvc.perform(get("/api/users").with(role("MANAGER"))).andExpect(status().isForbidden());
         mockMvc.perform(post("/api/users").with(role("MANAGER")).contentType(MediaType.APPLICATION_JSON)

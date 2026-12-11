@@ -88,7 +88,7 @@ public class ProductService {
     public VariantResponse addVariant(UUID productId, VariantRequest request) {
         Product product = find(productId);
         ProductVariant variant = addVariant(product, request);
-        products.saveAndFlush(product);
+        products.flush();
         return mapper.toResponse(variant);
     }
 

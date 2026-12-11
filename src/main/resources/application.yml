@@ -10,6 +10,10 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  jackson:
+    deserialization:
+      # Quantities are whole numbers: 1.9 must be refused, not silently read as 1.
+      accept-float-as-int: false
 
 springdoc:
   swagger-ui:

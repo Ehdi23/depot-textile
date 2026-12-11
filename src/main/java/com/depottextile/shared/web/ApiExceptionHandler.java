@@ -5,8 +5,11 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -28,6 +31,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomainException(DomainException exception, Locale locale) {
         return ProblemDetail.forStatusAndDetail(
@@ -42,6 +47,22 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(PropertyReferenceException.class)
     ProblemDetail handleUnknownSortField(PropertyReferenceException exception, Locale locale) {
         return problem(HttpStatus.BAD_REQUEST, "error.sort.unknown-field", locale, exception.getPropertyName());
+    }
+
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    ProblemDetail handleSortOrPageThatCannotBeApplied(
+            InvalidDataAccessApiUsageException exception, WebRequest request, Locale locale) {
+        if (request.getParameter("sort") == null && request.getParameter("page") == null) {
+            return handleUnexpected(exception, locale);
+        }
+        return problem(HttpStatus.BAD_REQUEST, "error.page.invalid", locale);
+    }
+
+    /** The cause goes to the log, never to the caller: it may name tables, files or values. */
+    @ExceptionHandler(Exception.class)
+    ProblemDetail handleUnexpected(Exception exception, Locale locale) {
+        LOG.error("Unexpected failure while answering a request", exception);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "error.unexpected", locale);
     }
 
     @ExceptionHandler(AuthenticationException.class)

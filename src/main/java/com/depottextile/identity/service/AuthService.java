@@ -8,16 +8,20 @@ import com.depottextile.identity.dto.SetupRequest;
 import com.depottextile.identity.dto.TokenResponse;
 import com.depottextile.identity.dto.UserResponse;
 import com.depottextile.identity.entity.AppUser;
+import com.depottextile.identity.entity.Installation;
 import com.depottextile.identity.exception.InvalidCredentialsException;
 import com.depottextile.identity.exception.TooManyAttemptsException;
 import com.depottextile.identity.mapper.UserMapper;
 import com.depottextile.identity.repository.AppUserRepository;
+import com.depottextile.identity.repository.InstallationRepository;
 import com.depottextile.shared.ConflictException;
 import com.depottextile.shared.DomainException;
 import com.depottextile.shared.NotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AuthService {
 
+    private static final String SETUP_ALREADY_DONE = "identity.setup.already-done";
+
     private final AppUserRepository users;
+    private final InstallationRepository installations;
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokens;
     private final UserMapper mapper;
@@ -37,9 +44,14 @@ public class AuthService {
     @Transactional
     public UserResponse setUp(SetupRequest request) {
         if (users.count() > 0) {
-            throw new ConflictException("identity.setup.already-done");
+            throw new ConflictException(SETUP_ALREADY_DONE);
         }
         String hash = passwordEncoder.encode(request.password());
+        try {
+            installations.saveAndFlush(new Installation(clock.instant()));
+        } catch (DataIntegrityViolationException | PessimisticLockingFailureException anotherCallWon) {
+            throw new ConflictException(SETUP_ALREADY_DONE);
+        }
         return mapper.toResponse(users.save(new AppUser(request.username(), request.displayName(), hash, Role.ADMIN)));
     }
 

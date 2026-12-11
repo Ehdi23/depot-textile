@@ -100,6 +100,53 @@ class ApiErrorsIT {
                 .andExpect(jsonPath("$.detail").value("Vous n'avez pas les droits pour cette action."));
     }
 
+    @Test
+    void anAddressThatDoesNotExistIsExplainedInFrench() throws Exception {
+        mockMvc.perform(get("/api/nowhere").with(role("ADMIN")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Cette adresse n'existe pas."));
+    }
+
+    @Test
+    void aMethodTheAddressDoesNotAcceptIsExplainedInFrench() throws Exception {
+        mockMvc.perform(request(HttpMethod.DELETE, "/api/stores").with(role("ADMIN")))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.detail").value("La méthode DELETE n'est pas acceptée à cette adresse."));
+    }
+
+    @Test
+    void aBodyThatIsNotJsonIsExplainedInFrench() throws Exception {
+        mockMvc.perform(post("/api/stores").with(role("ADMIN")).contentType(MediaType.TEXT_PLAIN).content("x"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.detail").value("Ce format n'est pas accepté : envoyez du JSON."));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/api/products,sort,<script>alert(1)</script>", "/api/users,page,2147483647",
+        "/api/stock/movements,sort,quantity;drop"})
+    void sortOrPageThatCannotBeAppliedIsABadRequestNotAServerError(String path, String name, String value)
+            throws Exception {
+        mockMvc.perform(get(path).param(name, value).param("size", "2000").with(role("ADMIN")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail")
+                        .value("Tri ou pagination impossible : vérifiez les paramètres « sort » et « page »."));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "/api/stock/corrections|{\"variantId\": \"60000000-0000-0000-0000-000000000001\", "
+                + "\"storeId\": \"10000000-0000-0000-0000-000000000001\", \"countedQuantity\": 1.9, "
+                + "\"reason\": \"Inventaire\"}",
+        "/api/sales/10000000-0000-0000-0000-000000000001/lines|{\"scan\": \"6130000000017\", \"quantity\": 1.5}",
+        "/api/products|{\"name\": \"T-shirt\", \"purchasePrice\": 800, \"salePrice\": 1500, "
+                + "\"alertThreshold\": 2.5}"})
+    void aQuantityWithDecimalsIsRefusedNotTruncated(String path, String body) throws Exception {
+        mockMvc.perform(post(path).with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail")
+                        .value("La demande est illisible : vérifiez le format et les valeurs des champs."));
+    }
+
     private static RequestPostProcessor role(String role) {
         return jwt().authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }

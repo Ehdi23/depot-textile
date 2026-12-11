@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0008-create-installation
+      author: depot-textile
+      comment: >
+        One row at most, written when the first administrator is created. Its primary key is what
+        stops two setup calls made at the same instant from both creating an administrator.
+      changes:
+        - createTable:
+            tableName: installation
+            columns:
+              - column: {name: id, type: int, constraints: {primaryKey: true, primaryKeyName: pk_installation, nullable: false}}
+              - column: {name: set_up_at, type: timestamp with time zone, constraints: {nullable: false}}

@@ -216,6 +216,7 @@ class ProductApiIT {
         mockMvc.perform(post("/api/products/{id}/variants", id).with(manager())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"size\": \"L\"}"))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNotEmpty())
                 .andExpect(jsonPath("$.sku").value("TS-010-02"))
                 .andExpect(jsonPath("$.size").value("L"));
         mockMvc.perform(post("/api/products/{id}/variants", id).with(manager())
