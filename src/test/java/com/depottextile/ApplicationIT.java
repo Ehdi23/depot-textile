@@ -12,10 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-/**
- * Starts the whole application on H2, the engine used in the shops: Liquibase runs, Hibernate
- * validates the schema, and the security rules are the real ones.
- */
+/** Starts the whole application on H2, the engine of the shops, with the real security rules. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("local")

@@ -1,7 +1,7 @@
 # Verifies every pull request and every commit on main.
 #
 # Stages (a "stage" is a group of jobs; the order comes from `needs`, not from this file):
-#   quality  -> checkstyle
+#   quality  -> checkstyle, comments
 #   security -> secrets, dependencies, spotbugs
 #   test     -> test
 #   build    -> build            (waits for the three stages above; runs on Windows)
@@ -39,6 +39,16 @@ jobs:
       # Guarantees: zero style violation. Fix the code; config/checkstyle/checkstyle.xml is not
       # a baseline to relax.
       - run: ./mvnw -B -ntp validate
+
+  comments:
+    name: quality / comments
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Guarantees: in every Java file, comment lines stay under 10 % of the code lines.
+      # If it fails, delete the comments named in the log; do not raise the limit in the script.
+      - run: python3 config/comments/comment-ratio.py src
 
   secrets:
     name: security / secrets
@@ -115,7 +125,7 @@ jobs:
 
   build:
     name: build / windows smoke
-    needs: [checkstyle, secrets, dependencies, spotbugs, test]
+    needs: [checkstyle, comments, secrets, dependencies, spotbugs, test]
     # The shops run Windows. A hosted runner is a recent Windows Server, not Windows 8: this job
     # catches Windows-specific breakage (paths, file locks, line endings), not Windows 8 itself.
     runs-on: windows-latest
@@ -171,7 +181,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [checkstyle, secrets, dependencies, spotbugs, test, build]
+    needs: [checkstyle, comments, secrets, dependencies, spotbugs, test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
