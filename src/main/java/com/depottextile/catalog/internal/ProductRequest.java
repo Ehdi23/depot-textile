@@ -1,5 +1,6 @@
 package com.depottextile.catalog.internal;
 
+import com.depottextile.shared.Texts;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;

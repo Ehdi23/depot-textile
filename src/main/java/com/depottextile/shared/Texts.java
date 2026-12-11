@@ -1,11 +1,11 @@
-package com.depottextile.catalog.internal;
+package com.depottextile.shared;
 
-final class Texts {
+public final class Texts {
 
     private Texts() {
     }
 
-    static String trimToNull(String value) {
+    public static String trimToNull(String value) {
         if (value == null) {
             return null;
         }
