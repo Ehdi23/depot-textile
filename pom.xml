@@ -31,8 +31,12 @@
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
         <findsecbugs.version>1.14.0</findsecbugs.version>
+        <pitest.version>1.30.2</pitest.version>
+        <pitest-junit5-plugin.version>1.2.3</pitest-junit5-plugin.version>
 
         <jacoco.line-coverage.minimum>0.80</jacoco.line-coverage.minimum>
+        <!-- Share of the mutations a test must notice. Raise it when survivors are closed; never lower it. -->
+        <pitest.mutation.minimum>90</pitest.mutation.minimum>
     </properties>
 
     <dependencyManagement>
@@ -323,4 +327,53 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Mutation tests: PIT changes the compiled code one small step at a time (a condition
+             inverted, a line removed, a returned value replaced) and runs the tests that cover it.
+             A change no test notices is a rule no test protects. Too slow for every build:
+             ./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage -->
+        <profile>
+            <id>mutation</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <version>${pitest.version}</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.pitest</groupId>
+                                <artifactId>pitest-junit5-plugin</artifactId>
+                                <version>${pitest-junit5-plugin.version}</version>
+                            </dependency>
+                        </dependencies>
+                        <configuration>
+                            <targetClasses>
+                                <param>com.depottextile.*</param>
+                            </targetClasses>
+                            <targetTests>
+                                <param>com.depottextile.*Test</param>
+                                <param>com.depottextile.*IT</param>
+                            </targetTests>
+                            <excludedClasses>
+                                <param>com.depottextile.DepotTextileApplication</param>
+                                <param>com.depottextile.*MapperImpl</param>
+                            </excludedClasses>
+                            <excludedTestClasses>
+                                <param>com.depottextile.PostgresCompatibilityIT</param>
+                            </excludedTestClasses>
+                            <mutationThreshold>${pitest.mutation.minimum}</mutationThreshold>
+                            <threads>4</threads>
+                            <timestampedReports>false</timestampedReports>
+                            <outputFormats>
+                                <param>HTML</param>
+                                <param>XML</param>
+                            </outputFormats>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
