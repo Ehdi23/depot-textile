@@ -36,7 +36,7 @@ class VariantLookupApiIT {
     @BeforeEach
     void saveTShirt() {
         Product product = new Product("TS-020", "T-shirt coton", new BigDecimal("800.00"), new BigDecimal("1500.00"));
-        product.addVariant("TS-020-M-BLK", "M", "Noir", "6130000000208");
+        product.addVariant("TS-020-M-BLK", "M", "Noir").setBarcode("6130000000208");
         variantId = products.saveAndFlush(product).getVariants().get(0).getId();
     }
 

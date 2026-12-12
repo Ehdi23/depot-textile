@@ -59,7 +59,7 @@ public class ProductService {
         product.setCategory(category(request.categoryId()));
         product.setBrand(brand(request.brandId()));
         product.setAlertThreshold(request.alertThreshold());
-        request.variants().forEach(variant -> addVariant(product, variant));
+        request.variants().forEach(variant -> attachVariant(product, variant));
         return mapper.toResponse(products.saveAndFlush(product));
     }
 
@@ -68,14 +68,7 @@ public class ProductService {
         Product product = find(id);
         BigDecimal oldPurchasePrice = product.getPurchasePrice();
         BigDecimal oldSalePrice = product.getSalePrice();
-        product.setName(request.name());
-        product.setDescription(request.description());
-        product.setCategory(category(request.categoryId()));
-        product.setBrand(brand(request.brandId()));
-        product.setPurchasePrice(request.purchasePrice());
-        product.setSalePrice(request.salePrice());
-        product.setAlertThreshold(request.alertThreshold());
-        product.setActive(request.active());
+        apply(request, product);
         if (oldPurchasePrice.compareTo(request.purchasePrice()) != 0
                 || oldSalePrice.compareTo(request.salePrice()) != 0) {
             events.publishEvent(new ProductPriceChanged(
@@ -87,7 +80,7 @@ public class ProductService {
     @Transactional
     public VariantResponse addVariant(UUID productId, VariantRequest request) {
         Product product = find(productId);
-        ProductVariant variant = addVariant(product, request);
+        ProductVariant variant = attachVariant(product, request);
         products.flush();
         return mapper.toResponse(variant);
     }
@@ -104,14 +97,27 @@ public class ProductService {
         return mapper.toResponse(variant);
     }
 
-    private ProductVariant addVariant(Product product, VariantRequest request) {
+    private void apply(ProductUpdateRequest request, Product product) {
+        product.setName(request.name());
+        product.setDescription(request.description());
+        product.setCategory(category(request.categoryId()));
+        product.setBrand(brand(request.brandId()));
+        product.setPurchasePrice(request.purchasePrice());
+        product.setSalePrice(request.salePrice());
+        product.setAlertThreshold(request.alertThreshold());
+        product.setActive(request.active());
+    }
+
+    private ProductVariant attachVariant(Product product, VariantRequest request) {
         if (product.hasVariant(request.size(), request.colour())) {
             throw new ConflictException("catalog.variant.duplicate");
         }
         if (request.barcode() != null) {
             rejectBarcodeAlreadyUsed(request.barcode());
         }
-        return product.addVariant(skuFor(product, request.sku()), request.size(), request.colour(), request.barcode());
+        ProductVariant variant = product.addVariant(skuFor(product, request.sku()), request.size(), request.colour());
+        variant.setBarcode(request.barcode());
+        return variant;
     }
 
     private String referenceFor(String requested) {

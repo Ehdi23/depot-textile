@@ -19,6 +19,7 @@ import com.depottextile.sales.dto.QuantityRequest;
 import com.depottextile.sales.dto.ReceiptResponse;
 import com.depottextile.sales.dto.SaleResponse;
 import com.depottextile.sales.entity.Sale;
+import com.depottextile.sales.entity.SaleCompletion;
 import com.depottextile.sales.entity.SaleLine;
 import com.depottextile.sales.entity.SaleStatus;
 import com.depottextile.sales.mapper.SaleMapper;
@@ -134,7 +135,8 @@ public class SaleService {
         UUID sessionId = cash.recordSale(sale.getRegisterId(), sale.getTotal().subtract(request.cardAmount()),
                 request.cardAmount());
         String number = String.format("V-%08d", sales.nextNumber());
-        sale.complete(number, cashierId, sessionId, request.cashReceived(), request.cardAmount(), clock.instant());
+        sale.complete(new SaleCompletion(number, cashierId, sessionId, clock.instant()),
+                request.cashReceived(), request.cardAmount());
         events.publishEvent(new SaleCompleted(sale.getId(), number, sale.getStoreId(), sale.getRegisterId(),
                 cashierId, sale.getTotal(), sale.getTotal().subtract(sale.getCardAmount()), sale.getCardAmount(),
                 sale.getCompletedAt()));

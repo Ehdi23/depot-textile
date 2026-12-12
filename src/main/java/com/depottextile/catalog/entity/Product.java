@@ -106,8 +106,8 @@ public class Product {
     }
 
     /** An article without sizes or colours has a single variant whose size and colour are null. */
-    public ProductVariant addVariant(String sku, String size, String colour, String barcode) {
-        ProductVariant variant = new ProductVariant(this, sku, size, colour, barcode);
+    public ProductVariant addVariant(String sku, String size, String colour) {
+        ProductVariant variant = new ProductVariant(this, sku, size, colour, null);
         variants.add(variant);
         return variant;
     }

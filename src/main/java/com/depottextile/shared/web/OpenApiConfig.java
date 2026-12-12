@@ -11,6 +11,7 @@ import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
@@ -21,6 +22,7 @@ import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -64,18 +66,8 @@ class OpenApiConfig {
     @Bean
     OperationCustomizer documentedRefusals() {
         return (operation, handler) -> {
-            boolean hasInput = operation.getRequestBody() != null || operation.getParameters() != null;
-            boolean hasPathVariable = operation.getParameters() != null && operation.getParameters().stream()
-                    .anyMatch(parameter -> "path".equals(parameter.getIn()));
-            boolean isProtected = !isPublic(operation);
-            refusal(operation, hasInput, "400", "The request is malformed or a field is invalid");
-            refusal(operation, isProtected, "401", "The token is missing, expired or not signed by this installation");
-            refusal(operation, isProtected, "403", "The role of the caller does not allow this");
-            refusal(operation, hasPathVariable, "404", "The resource does not exist");
-            refusal(operation, isProtected && changesData(handler), "409",
-                    "The current state of the data forbids this");
-            refusal(operation, isProtected && changesData(handler) && operation.getRequestBody() != null, "422",
-                    "The request refers to something that does not exist");
+            documentInputAndAccessRefusals(operation);
+            documentDataRefusals(operation, handler);
             operation.getResponses().forEach((status, response) -> {
                 if (status.startsWith("4")) {
                     response.setContent(problemContent());
@@ -83,6 +75,34 @@ class OpenApiConfig {
             });
             return operation;
         };
+    }
+
+    private static void documentInputAndAccessRefusals(Operation operation) {
+        boolean hasParameters = operation.getParameters() != null;
+        if (operation.getRequestBody() != null || hasParameters) {
+            refusal(operation, "400", "The request is malformed or a field is invalid");
+        }
+        if (!isPublic(operation)) {
+            refusal(operation, "401", "The token is missing, expired or not signed by this installation");
+            refusal(operation, "403", "The role of the caller does not allow this");
+        }
+        if (hasParameters && operation.getParameters().stream().anyMatch(OpenApiConfig::isInThePath)) {
+            refusal(operation, "404", "The resource does not exist");
+        }
+    }
+
+    private static void documentDataRefusals(Operation operation, HandlerMethod handler) {
+        if (isPublic(operation) || !changesData(handler)) {
+            return;
+        }
+        refusal(operation, "409", "The current state of the data forbids this");
+        if (operation.getRequestBody() != null) {
+            refusal(operation, "422", "The request refers to something that does not exist");
+        }
+    }
+
+    private static boolean isInThePath(Parameter parameter) {
+        return "path".equals(parameter.getIn());
     }
 
     static int rank(Tag tag) {
@@ -100,8 +120,8 @@ class OpenApiConfig {
                 || handler.hasMethodAnnotation(DeleteMapping.class);
     }
 
-    private static void refusal(Operation operation, boolean applies, String status, String description) {
-        if (applies && !operation.getResponses().containsKey(status)) {
+    private static void refusal(Operation operation, String status, String description) {
+        if (!operation.getResponses().containsKey(status)) {
             operation.getResponses().addApiResponse(status, new ApiResponse().description(description));
         }
     }
@@ -115,7 +135,7 @@ class OpenApiConfig {
         return new ObjectSchema()
                 .description("Refusal, as RFC 9457 problem details. The detail is a message in French.")
                 .addProperty("title", new StringSchema().example("Conflict"))
-                .addProperty("status", new IntegerSchema().example(409))
+                .addProperty("status", new IntegerSchema().example(HttpStatus.CONFLICT.value()))
                 .addProperty("detail", new StringSchema()
                         .example("Stock insuffisant : 1 disponible(s) dans cette boutique."))
                 .addProperty("errors", new MapSchema()
