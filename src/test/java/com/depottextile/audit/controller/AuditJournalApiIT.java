@@ -176,7 +176,9 @@ class AuditJournalApiIT {
                 .andExpect(jsonPath("$.content[0].newValue").isEmpty());
         String everything = mockMvc.perform(get("/api/audit-entries").param("size", "200").with(role("MANAGER")))
                 .andReturn().getResponse().getContentAsString();
-        org.assertj.core.api.Assertions.assertThat(everything).doesNotContain(password).doesNotContain("4821");
+        List<String> texts = JsonPath.read(everything, "$.content[*]['oldValue','newValue','reason']");
+        org.assertj.core.api.Assertions.assertThat(everything).doesNotContain(password);
+        org.assertj.core.api.Assertions.assertThat(String.valueOf(texts)).contains("MANAGER").doesNotContain("4821");
     }
 
     @Test

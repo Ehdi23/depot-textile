@@ -13,6 +13,7 @@ import com.depottextile.identity.dto.SetupRequest;
 import com.depottextile.identity.dto.TokenResponse;
 import com.depottextile.identity.dto.UserResponse;
 import com.depottextile.identity.entity.AppUser;
+import com.depottextile.identity.entity.Credentials;
 import com.depottextile.identity.entity.Installation;
 import com.depottextile.identity.exception.InvalidCredentialsException;
 import com.depottextile.identity.exception.TooManyAttemptsException;
@@ -83,15 +84,21 @@ public class AuthService {
                 .orElseThrow(() -> new NotFoundException("identity.user.not-found"));
     }
 
+    /**
+     * The slow hash comparison runs before the account row is locked. The lock makes attempts sent
+     * at the same instant count one after the other: none is lost, and none waits for a hash.
+     */
     private TokenResponse authenticate(String username, String secret, boolean withPin) {
-        AppUser user = activeUser(username, withPin);
+        Credentials credentials = activeCredentials(username, withPin);
+        String expectedHash = credentials.hashFor(withPin);
+        boolean rightSecret = expectedHash != null && passwordEncoder.matches(secret, expectedHash);
+        AppUser user = users.lock(credentials.userId()).orElseThrow(InvalidCredentialsException::new);
         Instant now = clock.instant();
         if (user.isLockedAt(now)) {
             events.publishEvent(new LoginFailed(user.getId(), withPin));
             throw new TooManyAttemptsException();
         }
-        String expectedHash = withPin ? user.getPinHash() : user.getPasswordHash();
-        if (expectedHash == null || !passwordEncoder.matches(secret, expectedHash)) {
+        if (!rightSecret) {
             throw failedAttempt(user, withPin, now);
         }
         user.registerSuccessfulLogin();
@@ -99,13 +106,13 @@ public class AuthService {
         return tokens.issue(user, now);
     }
 
-    private AppUser activeUser(String username, boolean withPin) {
-        Optional<AppUser> user = users.findByUsername(username);
-        if (user.isEmpty() || !user.get().isActive()) {
-            events.publishEvent(new LoginFailed(user.map(AppUser::getId).orElse(null), withPin));
+    private Credentials activeCredentials(String username, boolean withPin) {
+        Optional<Credentials> credentials = users.findCredentialsByUsername(username);
+        if (credentials.isEmpty() || !credentials.get().active()) {
+            events.publishEvent(new LoginFailed(credentials.map(Credentials::userId).orElse(null), withPin));
             throw new InvalidCredentialsException();
         }
-        return user.get();
+        return credentials.get();
     }
 
     private InvalidCredentialsException failedAttempt(AppUser user, boolean withPin, Instant now) {

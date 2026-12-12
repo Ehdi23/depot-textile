@@ -61,6 +61,9 @@ public class AuditService {
         if (request.userId() != null) {
             wanted.put("userId", request.userId());
         }
+        if (request.subjectId() != null) {
+            wanted.put("subjectId", request.subjectId());
+        }
         if (request.storeId() != null) {
             wanted.put("storeId", request.storeId());
         }

@@ -117,12 +117,20 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             WebRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
         for (FieldError error : exception.getBindingResult().getFieldErrors()) {
-            errors.putIfAbsent(error.getField(), error.getDefaultMessage());
+            errors.putIfAbsent(error.getField(), describe(error, request.getLocale()));
         }
         ProblemDetail body = exception.getBody();
         body.setDetail(message("error.validation", request.getLocale()));
         body.setProperty("errors", errors);
         return handleExceptionInternal(exception, body, headers, status, request);
+    }
+
+    private String describe(FieldError error, Locale locale) {
+        if (error.isBindingFailure()) {
+            return message("error.request.invalid-parameter", locale, error.getField(),
+                    String.valueOf(error.getRejectedValue()));
+        }
+        return error.getDefaultMessage();
     }
 
     private static ProblemDetail problem(HttpStatusCode status, String detail) {

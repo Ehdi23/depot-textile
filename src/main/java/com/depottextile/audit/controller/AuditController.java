@@ -27,8 +27,9 @@ public class AuditController {
     @GetMapping
     @PreAuthorize("hasRole('MANAGER')")
     @Operation(summary = "Journal of sensitive actions, newest first, by page",
-            description = "Optionally for one action, one user, one store or a period (from included, to "
-                    + "excluded). A line is never modified or deleted.")
+            description = "Optionally for one action, one author (userId), one subject such as the account a "
+                    + "login was tried on (subjectId), one store, or a period (from included, to excluded). "
+                    + "A line is never modified or deleted.")
     public PagedModel<AuditEntryResponse> search(
             @ParameterObject AuditSearchRequest request,
             @ParameterObject @PageableDefault(sort = "occurredAt", direction = Sort.Direction.DESC)

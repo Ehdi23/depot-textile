@@ -12,11 +12,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.depottextile.identity.LoginFailed;
 import com.jayway.jsonpath.JsonPath;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +44,7 @@ class AuditLoginIT {
 
     private static final String USERNAME = "aud.karim";
     private static final String UNKNOWN = "motdepasse-tape-par-erreur";
+    private static final int CALLERS = 8;
 
     @Autowired
     private MockMvc mockMvc;
@@ -175,6 +183,58 @@ class AuditLoginIT {
                 .andExpect(jsonPath("$.content[0].userId").value(user.toString()));
         mockMvc.perform(get("/api/audit-entries").param("action", "USER_CREATED").with(role("MANAGER")))
                 .andExpect(jsonPath("$.content[0].userDisplayName").isEmpty());
+    }
+
+    @RepeatedTest(3)
+    void wrongPasswordsSentAtTheSameInstantAreAllCountedAndTraced() throws Exception {
+        ExecutorService callers = Executors.newFixedThreadPool(CALLERS);
+        CountDownLatch together = new CountDownLatch(1);
+        List<Future<Integer>> answers = new ArrayList<>();
+        for (int caller = 0; caller < CALLERS; caller++) {
+            String guess = "faux-" + caller;
+            answers.add(callers.submit(() -> {
+                together.await();
+                return logIn(USERNAME, guess).andReturn().getResponse().getStatus();
+            }));
+        }
+        together.countDown();
+        List<Integer> statuses = new ArrayList<>();
+        for (Future<Integer> answer : answers) {
+            statuses.add(answer.get(60, TimeUnit.SECONDS));
+        }
+        callers.shutdown();
+
+        assertThat(statuses).filteredOn(status -> status == 401).hasSize(5);
+        assertThat(statuses).filteredOn(status -> status == 429).hasSize(CALLERS - 5);
+        assertThat(entries("LOGIN_FAILED")).hasSize(CALLERS);
+        assertThat(entries("ACCOUNT_LOCKED")).hasSize(1);
+        logIn(USERNAME, password).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void theFailedAttemptsOnAnAccountAreFoundByThatAccount() throws Exception {
+        logIn(USERNAME, "pas-le-bon").andExpect(status().isUnauthorized());
+        logIn(UNKNOWN, "peu-importe").andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/audit-entries").param("subjectId", user.toString()).with(role("MANAGER")))
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].action").value("LOGIN_FAILED"))
+                .andExpect(jsonPath("$.content[1].action").value("USER_CREATED"));
+        mockMvc.perform(get("/api/audit-entries").param("subjectId", UUID.randomUUID().toString())
+                        .with(role("MANAGER")))
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test
+    void anInvalidFilterIsRefusedInFrenchWithoutNamingTheCode() throws Exception {
+        for (String[] filter : new String[][] {{"action", "NOPE"}, {"userId", "abc"}, {"from", "hier"}}) {
+            String body = mockMvc.perform(get("/api/audit-entries").param(filter[0], filter[1])
+                            .with(role("MANAGER")))
+                    .andExpect(status().isBadRequest())
+                    .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(body).contains("La valeur « %s » n'est pas valide pour « %s ».".formatted(filter[1], filter[0]))
+                    .doesNotContain("java.").doesNotContain("depottextile").doesNotContain("Failed");
+        }
     }
 
     private ResultActions logIn(String username, String secret) throws Exception {
