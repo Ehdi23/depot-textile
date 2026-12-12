@@ -121,6 +121,13 @@ class ApiErrorsIT {
                 .andExpect(jsonPath("$.detail").value("Ce format n'est pas accepté : envoyez du JSON."));
     }
 
+    @Test
+    void anAnswerAskedInAnotherFormatThanJsonIsExplainedInFrench() throws Exception {
+        mockMvc.perform(get("/api/stores").accept(MediaType.TEXT_PLAIN).with(role("ADMIN")))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath("$.detail").value("Cette réponse n'existe qu'en JSON."));
+    }
+
     @ParameterizedTest
     @CsvSource({"/api/products,sort,<script>alert(1)</script>", "/api/users,page,2147483647",
         "/api/stock/movements,sort,quantity;drop"})

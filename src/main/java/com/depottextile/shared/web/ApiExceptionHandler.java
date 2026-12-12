@@ -55,6 +55,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         if (request.getParameter("sort") == null && request.getParameter("page") == null) {
             return handleUnexpected(exception, locale);
         }
+        LOG.warn("Request refused as an impossible sort or page", exception);
         return problem(HttpStatus.BAD_REQUEST, "error.page.invalid", locale);
     }
 

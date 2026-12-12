@@ -1,5 +1,8 @@
 package com.depottextile;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -10,8 +13,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.depottextile.catalog.service.CategoryService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
@@ -23,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 @ActiveProfiles("local")
 class UnexpectedErrorIT {
 
@@ -33,15 +40,30 @@ class UnexpectedErrorIT {
     private CategoryService categories;
 
     @Test
-    void aFailureNobodyForesawIsAnsweredInFrenchWithoutItsCause() throws Exception {
+    void aFailureNobodyForesawIsAnsweredInFrenchWithoutItsCause(CapturedOutput log) throws Exception {
         when(categories.list(any())).thenThrow(new IllegalStateException("table CATEGORY is on fire"));
 
         mockMvc.perform(get("/api/categories").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CASHIER"))))
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Une erreur inattendue est survenue. Réessayez."))
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(
-                        org.hamcrest.Matchers.containsString("fire"))));
+                .andExpect(jsonPath("$.title").value("Internal Server Error"))
+                .andExpect(content().string(not(containsString("fire"))))
+                .andExpect(content().string(not(containsString("IllegalStateException"))));
+
+        assertThat(log.getOut()).contains("IllegalStateException: table CATEGORY is on fire");
+    }
+
+    @Test
+    void aMisuseOfTheDatabaseBlamedOnSortOrPageStillLeavesItsCauseInTheLog(CapturedOutput log) throws Exception {
+        when(categories.list(any())).thenThrow(new InvalidDataAccessApiUsageException("table CATEGORY is on fire"));
+
+        mockMvc.perform(get("/api/categories").param("page", "0")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CASHIER"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(not(containsString("fire"))));
+
+        assertThat(log.getOut()).contains("InvalidDataAccessApiUsageException: table CATEGORY is on fire");
     }
 
     @Test

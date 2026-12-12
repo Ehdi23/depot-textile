@@ -112,6 +112,38 @@ class UserApiIT {
     }
 
     @Test
+    void acceptsAnAccentedPasswordOfExactlyWhatCanBeHashed() throws Exception {
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"accent\", \"displayName\": \"A\", \"role\": \"CASHIER\", "
+                                + "\"password\": \"%s\"}".formatted("é".repeat(36))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void refusesAMissingPasswordAsAnInvalidRequestNotAServerError() throws Exception {
+        AppUser karim = save("karim", Role.CASHIER);
+        String missing = "ne doit pas être vide";
+
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"sans\", \"displayName\": \"S\", \"role\": \"CASHIER\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(missing));
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"sans\", \"displayName\": \"S\", \"role\": \"CASHIER\", "
+                                + "\"password\": null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(missing));
+        mockMvc.perform(put("/api/users/{id}/password", karim.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(missing));
+        mockMvc.perform(post("/api/auth/setup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"a\", \"displayName\": \"A\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(missing));
+    }
+
+    @Test
     void managerCannotManageUsers() throws Exception {
         mockMvc.perform(get("/api/users").with(role("MANAGER"))).andExpect(status().isForbidden());
         mockMvc.perform(post("/api/users").with(role("MANAGER")).contentType(MediaType.APPLICATION_JSON)
