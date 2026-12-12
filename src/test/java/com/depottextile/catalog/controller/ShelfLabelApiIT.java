@@ -42,8 +42,8 @@ class ShelfLabelApiIT {
     @BeforeEach
     void saveTShirt() {
         product = new Product("TS-030", "T-shirt coton", new BigDecimal("800.00"), new BigDecimal("1500.00"));
-        product.addVariant("TS-030-A", "M", "Noir", "6130000000401");
-        product.addVariant("TS-030-B", "L", "Blanc", null).setActive(false);
+        product.addVariant("TS-030-A", "M", "Noir").setBarcode("6130000000401");
+        product.addVariant("TS-030-B", "L", "Blanc").setActive(false);
         product = products.saveAndFlush(product);
         blackId = product.getVariants().get(0).getId();
     }

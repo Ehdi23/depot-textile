@@ -5,47 +5,78 @@
 <!--
   Project style. Every violation fails the build: there is no baseline, so fix the code
   rather than relaxing a rule. Ask before removing or loosening a check.
+
+  Only values that differ from Checkstyle's defaults are set explicitly.
 -->
 <module name="Checker">
     <property name="charset" value="UTF-8"/>
     <property name="severity" value="error"/>
     <property name="fileExtensions" value="java"/>
-
     <module name="FileTabCharacter"/>
     <module name="NewlineAtEndOfFile"/>
+    <module name="FileLength">
+        <property name="max" value="300"/>
+    </module>
     <module name="LineLength">
         <property name="max" value="120"/>
-        <property name="ignorePattern" value="^(package|import) .*"/>
     </module>
     <module name="RegexpSingleline">
         <property name="format" value="\s+$"/>
         <property name="message" value="Trailing whitespace."/>
     </module>
-
+    <module name="RegexpSingleline">
+        <property name="id" value="commentedOutCode"/>
+        <property name="format" value="^\s*//.*[;{}]\s*$"/>
+        <property name="message" value="Commented-out code: delete it, version control remembers it."/>
+    </module>
     <module name="TreeWalker">
-        <!-- Imports -->
         <module name="AvoidStarImport"/>
         <module name="UnusedImports"/>
         <module name="RedundantImport"/>
         <module name="IllegalImport"/>
-
-        <!-- Naming -->
         <module name="PackageName">
             <property name="format" value="^[a-z]+(\.[a-z][a-z0-9]*)*$"/>
         </module>
         <module name="TypeName"/>
         <module name="MethodName"/>
         <module name="ParameterName"/>
-        <module name="LocalVariableName"/>
+        <module name="LambdaParameterName"/>
+        <module name="CatchParameterName"/>
+        <module name="LocalVariableName">
+            <!-- One-letter names only as loop counters. -->
+            <property name="format" value="^([a-z][a-zA-Z0-9]+|_)$"/>
+            <property name="allowOneCharVarInForLoop" value="true"/>
+        </module>
         <module name="MemberName"/>
         <module name="ConstantName"/>
-
-        <!-- Layout -->
+        <module name="AbbreviationAsWordInName">
+            <!-- UserDto, HttpClient: not UserDTO, HTTPClient. Two capitals in a row stay allowed for "InAShop". -->
+            <property name="allowedAbbreviationLength" value="1"/>
+        </module>
+        <module name="MethodLength">
+            <!-- About 20 lines of body, plus a wrapped signature and braces. -->
+            <property name="max" value="25"/>
+            <property name="countEmpty" value="false"/>
+        </module>
+        <module name="ParameterNumber">
+            <property name="max" value="3"/>
+            <property name="ignoreOverriddenMethods" value="true"/>
+            <property name="tokens" value="METHOD_DEF"/>
+        </module>
+        <module name="CyclomaticComplexity">
+            <property name="max" value="6"/>
+            <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+        </module>
+        <module name="NestedIfDepth"/>
+        <module name="NestedForDepth"/>
+        <module name="NestedTryDepth"/>
+        <module name="BooleanExpressionComplexity"/>
+        <module name="LambdaBodyLength"/>
+        <module name="DeclarationOrder"/>
+        <module name="OverloadMethodsDeclarationOrder"/>
+        <module name="VariableDeclarationUsageDistance"/>
         <module name="Indentation">
-            <property name="basicOffset" value="4"/>
-            <property name="caseIndent" value="4"/>
             <property name="lineWrappingIndentation" value="8"/>
-            <property name="forceStrictCondition" value="false"/>
         </module>
         <module name="NeedBraces"/>
         <module name="LeftCurly"/>
@@ -58,10 +89,20 @@
         <module name="RedundantModifier"/>
         <module name="UpperEll"/>
         <module name="ArrayTypeStyle"/>
-
-        <!-- Bug-prone code -->
-        <module name="EmptyBlock"/>
+        <module name="VisibilityModifier"/>
+        <module name="FinalClass"/>
+        <module name="HideUtilityClassConstructor">
+            <!-- A Spring Boot entry point is a class with only a static main method. -->
+            <property name="ignoreAnnotatedBy" value="SpringBootApplication"/>
+        </module>
+        <module name="IllegalCatch"/>
         <module name="EmptyCatchBlock"/>
+        <module name="UnusedLocalVariable"/>
+        <module name="MagicNumber">
+            <property name="ignoreHashCodeMethod" value="true"/>
+            <property name="ignoreAnnotation" value="true"/>
+        </module>
+        <module name="EmptyBlock"/>
         <module name="EmptyStatement"/>
         <module name="EqualsHashCode"/>
         <module name="MissingSwitchDefault"/>
@@ -69,22 +110,24 @@
         <module name="StringLiteralEquality"/>
         <module name="SimplifyBooleanExpression"/>
         <module name="SimplifyBooleanReturn"/>
-        <module name="HideUtilityClassConstructor">
-            <!-- A Spring Boot entry point is a class with only a static main method. -->
-            <property name="ignoreAnnotatedBy" value="SpringBootApplication"/>
-        </module>
-
-        <!-- Project rules -->
-        <module name="IllegalImport">
-            <property name="illegalClasses" value="org.springframework.beans.factory.annotation.Autowired"/>
-            <message key="import.illegal"
-                     value="Field injection is forbidden in production code: use constructor injection."/>
+        <module name="InnerAssignment"/>
+        <module name="MatchXpath">
+            <property name="id" value="constructorInjectionOnly"/>
+            <property name="query"
+                      value="//ANNOTATION[(IDENT | DOT/IDENT)[@text = 'Autowired' or @text = 'Inject' or @text = 'Resource']]"/>
+            <message key="matchxpath.match"
+                     value="Use constructor injection: a bean with a single constructor needs no @Autowired, @Inject or @Resource."/>
         </module>
     </module>
-
-    <!-- @Autowired is allowed in tests only. -->
+    <!-- Tests may inject by annotation. -->
     <module name="SuppressionSingleFilter">
-        <property name="checks" value="IllegalImport"/>
+        <property name="id" value="constructorInjectionOnly"/>
+        <property name="files" value="[\\/]src[\\/]test[\\/]"/>
+    </module>
+    <module name="SuppressionSingleFilter">
+        <!-- A test class ends in IT, a test name reads as a sentence, a scenario is long. -->
+        <property name="checks"
+                  value="MagicNumber|VisibilityModifier|AbbreviationAsWordInName|FileLength|MethodLength|ParameterNumber|VariableDeclarationUsageDistance"/>
         <property name="files" value="[\\/]src[\\/]test[\\/]"/>
     </module>
 </module>

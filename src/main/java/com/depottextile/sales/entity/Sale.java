@@ -170,17 +170,16 @@ public class Sale {
         }
     }
 
-    public void complete(String saleNumber, UUID payingCashierId, UUID sessionId, BigDecimal cash, BigDecimal card,
-            Instant now) {
+    public void complete(SaleCompletion completion, BigDecimal cash, BigDecimal card) {
         requirePayableWith(cash, card);
-        number = saleNumber;
-        cashierId = payingCashierId;
-        cashSessionId = sessionId;
+        number = completion.number();
+        cashierId = completion.cashierId();
+        cashSessionId = completion.cashSessionId();
         cashReceived = money(cash);
         cardAmount = money(card);
         changeGiven = money(cash.add(card).subtract(total));
         status = SaleStatus.COMPLETED;
-        completedAt = now;
+        completedAt = completion.completedAt();
     }
 
     public PaymentMode getPaymentMode() {

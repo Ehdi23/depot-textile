@@ -16,6 +16,8 @@ class SaleTest {
     private static final Instant NOW = Instant.parse("2026-01-10T09:00:00Z");
     private static final UUID CASHIER = UUID.randomUUID();
     private static final UUID SESSION = UUID.randomUUID();
+    private static final SaleCompletion FIRST = new SaleCompletion("V-00000001", CASHIER, SESSION, NOW);
+    private static final SaleCompletion SECOND = new SaleCompletion("V-00000002", CASHIER, SESSION, NOW);
 
     private final Sale sale = new Sale(UUID.randomUUID(), UUID.randomUUID(), CASHIER, NOW);
     private final SellableVariant shirt = variant("1500.00");
@@ -35,7 +37,7 @@ class SaleTest {
     void changeIsWhatExceedsTheTotalAndOnlyCashCanExceedIt() {
         sale.addLine(shirt, 1);
 
-        sale.complete("V-00000001", CASHIER, SESSION, new BigDecimal("1000"), new BigDecimal("700"), NOW);
+        sale.complete(FIRST, new BigDecimal("1000"), new BigDecimal("700"));
 
         assertThat(sale.getChangeGiven()).isEqualByComparingTo("200.00");
         assertThat(sale.getPaymentMode()).isEqualTo(PaymentMode.MIXED);
@@ -47,13 +49,12 @@ class SaleTest {
     @Test
     void completedSaleCanNoLongerChange() {
         sale.addLine(shirt, 1);
-        sale.complete("V-00000001", CASHIER, SESSION, new BigDecimal("1500"), BigDecimal.ZERO, NOW);
+        sale.complete(FIRST, new BigDecimal("1500"), BigDecimal.ZERO);
 
         assertThatThrownBy(() -> sale.addLine(shirt, 1)).isInstanceOf(ConflictException.class);
         assertThatThrownBy(sale::abandon).isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> sale.hold("plus tard")).isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> sale.complete("V-00000002", CASHIER, SESSION, new BigDecimal("1500"),
-                BigDecimal.ZERO, NOW))
+        assertThatThrownBy(() -> sale.complete(SECOND, new BigDecimal("1500"), BigDecimal.ZERO))
                 .isInstanceOf(ConflictException.class);
     }
 

@@ -37,22 +37,23 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomainException(DomainException exception, Locale locale) {
         return ProblemDetail.forStatusAndDetail(
-                exception.getStatus(), message(exception.getMessageKey(), exception.getArguments(), locale));
+                exception.getStatus(), message(exception.getMessageKey(), locale, exception.getArguments()));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleDataIntegrityViolation(Locale locale) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, message("error.data-conflict", null, locale));
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, message("error.data-conflict", locale));
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ProblemDetail handleChangeMadeByAnotherCallAtTheSameInstant(Locale locale) {
-        return problem(HttpStatus.CONFLICT, "error.concurrent-change", locale);
+        return problem(HttpStatus.CONFLICT, message("error.concurrent-change", locale));
     }
 
     @ExceptionHandler(PropertyReferenceException.class)
     ProblemDetail handleUnknownSortField(PropertyReferenceException exception, Locale locale) {
-        return problem(HttpStatus.BAD_REQUEST, "error.sort.unknown-field", locale, exception.getPropertyName());
+        return problem(HttpStatus.BAD_REQUEST,
+                message("error.sort.unknown-field", locale, exception.getPropertyName()));
     }
 
     @ExceptionHandler(InvalidDataAccessApiUsageException.class)
@@ -62,31 +63,31 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             return handleUnexpected(exception, locale);
         }
         LOG.warn("Request refused as an impossible sort or page", exception);
-        return problem(HttpStatus.BAD_REQUEST, "error.page.invalid", locale);
+        return problem(HttpStatus.BAD_REQUEST, message("error.page.invalid", locale));
     }
 
     /** The cause goes to the log, never to the caller: it may name tables, files or values. */
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception exception, Locale locale) {
         LOG.error("Unexpected failure while answering a request", exception);
-        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "error.unexpected", locale);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, message("error.unexpected", locale));
     }
 
     @ExceptionHandler(AuthenticationException.class)
     ProblemDetail handleMissingAuthentication(Locale locale) {
-        return problem(HttpStatus.UNAUTHORIZED, "error.authentication.required", locale);
+        return problem(HttpStatus.UNAUTHORIZED, message("error.authentication.required", locale));
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     ProblemDetail handleAccessDenied(Locale locale) {
-        return problem(HttpStatus.FORBIDDEN, "error.access.denied", locale);
+        return problem(HttpStatus.FORBIDDEN, message("error.access.denied", locale));
     }
 
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException exception, HttpHeaders headers, HttpStatusCode status,
             WebRequest request) {
-        ProblemDetail body = problem(status, "error.request.unreadable", request.getLocale());
+        ProblemDetail body = problem(status, message("error.request.unreadable", request.getLocale()));
         return handleExceptionInternal(exception, body, headers, status, request);
     }
 
@@ -96,8 +97,8 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         String name = exception instanceof MethodArgumentTypeMismatchException argument
                 ? argument.getName()
                 : exception.getPropertyName();
-        ProblemDetail body = problem(status, "error.request.invalid-parameter", request.getLocale(), name,
-                String.valueOf(exception.getValue()));
+        ProblemDetail body = problem(status, message("error.request.invalid-parameter", request.getLocale(),
+                name, String.valueOf(exception.getValue())));
         return handleExceptionInternal(exception, body, headers, status, request);
     }
 
@@ -105,8 +106,8 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleMissingServletRequestParameter(
             MissingServletRequestParameterException exception, HttpHeaders headers, HttpStatusCode status,
             WebRequest request) {
-        ProblemDetail body = problem(status, "error.request.missing-parameter", request.getLocale(),
-                exception.getParameterName());
+        ProblemDetail body = problem(status,
+                message("error.request.missing-parameter", request.getLocale(), exception.getParameterName()));
         return handleExceptionInternal(exception, body, headers, status, request);
     }
 
@@ -119,16 +120,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             errors.putIfAbsent(error.getField(), error.getDefaultMessage());
         }
         ProblemDetail body = exception.getBody();
-        body.setDetail(message("error.validation", null, request.getLocale()));
+        body.setDetail(message("error.validation", request.getLocale()));
         body.setProperty("errors", errors);
         return handleExceptionInternal(exception, body, headers, status, request);
     }
 
-    private ProblemDetail problem(HttpStatusCode status, String key, Locale locale, Object... arguments) {
-        return ProblemDetail.forStatusAndDetail(status, message(key, arguments, locale));
+    private static ProblemDetail problem(HttpStatusCode status, String detail) {
+        return ProblemDetail.forStatusAndDetail(status, detail);
     }
 
-    private String message(String key, Object[] arguments, Locale locale) {
+    private String message(String key, Locale locale, Object... arguments) {
         return Objects.requireNonNull(getMessageSource()).getMessage(key, arguments, locale);
     }
 }

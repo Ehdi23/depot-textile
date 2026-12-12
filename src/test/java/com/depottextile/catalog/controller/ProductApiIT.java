@@ -332,7 +332,7 @@ class ProductApiIT {
     private Product savedTShirt() {
         Product product = new Product("TS-010", "T-shirt coton", new BigDecimal("800.00"), new BigDecimal("1500.00"));
         product.setAlertThreshold(3);
-        product.addVariant("TS-010-M", "M", null, "6130000000109");
+        product.addVariant("TS-010-M", "M", null).setBarcode("6130000000109");
         return products.saveAndFlush(product);
     }
 }

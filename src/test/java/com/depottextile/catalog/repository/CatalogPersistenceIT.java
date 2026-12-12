@@ -46,8 +46,8 @@ class CatalogPersistenceIT {
         Product product = tShirt("TS-001");
         product.setCategory(categories.save(new Category("T-shirts")));
         product.setBrand(brands.save(new Brand("Atlas")));
-        product.addVariant("TS-001-M-BLK", "M", "Noir", "6130000000017");
-        product.addVariant("TS-001-L-BLK", "L", "Noir", null);
+        product.addVariant("TS-001-M-BLK", "M", "Noir").setBarcode("6130000000017");
+        product.addVariant("TS-001-L-BLK", "L", "Noir");
         products.saveAndFlush(product);
         entityManager.clear();
 
@@ -79,7 +79,8 @@ class CatalogPersistenceIT {
     @Test
     void findsVariantByBarcodeForScanAtTheRegister() {
         Product product = tShirt("TS-003");
-        ProductVariant variant = product.addVariant("TS-003-M-BLK", "M", "Noir", "6130000000031");
+        ProductVariant variant = product.addVariant("TS-003-M-BLK", "M", "Noir");
+        variant.setBarcode("6130000000031");
         products.saveAndFlush(product);
         entityManager.clear();
 
@@ -93,7 +94,7 @@ class CatalogPersistenceIT {
     @Test
     void findsVariantByItsIdentifierForQrCodeScan() {
         Product product = tShirt("TS-004");
-        ProductVariant variant = product.addVariant("TS-004-M-BLK", "M", "Noir", null);
+        ProductVariant variant = product.addVariant("TS-004-M-BLK", "M", "Noir");
         products.saveAndFlush(product);
         entityManager.clear();
 
@@ -106,7 +107,7 @@ class CatalogPersistenceIT {
     @Test
     void findsVariantBySku() {
         Product product = tShirt("TS-005");
-        product.addVariant("TS-005-M-BLK", "M", "Noir", null);
+        product.addVariant("TS-005-M-BLK", "M", "Noir");
         products.saveAndFlush(product);
         entityManager.clear();
 
@@ -116,7 +117,7 @@ class CatalogPersistenceIT {
     @Test
     void acceptsVariantWithoutSizeOrColourForArticleWithoutVariants() {
         Product product = tShirt("BAG-001");
-        product.addVariant("BAG-001", null, null, null);
+        product.addVariant("BAG-001", null, null);
 
         products.saveAndFlush(product);
 
@@ -134,8 +135,8 @@ class CatalogPersistenceIT {
     @Test
     void rejectsSameBarcodeOnTwoVariants() {
         Product product = tShirt("TS-007");
-        product.addVariant("TS-007-M-BLK", "M", "Noir", "6130000000079");
-        product.addVariant("TS-007-L-BLK", "L", "Noir", "6130000000079");
+        product.addVariant("TS-007-M-BLK", "M", "Noir").setBarcode("6130000000079");
+        product.addVariant("TS-007-L-BLK", "L", "Noir").setBarcode("6130000000079");
 
         assertThatThrownBy(() -> products.saveAndFlush(product))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -144,8 +145,8 @@ class CatalogPersistenceIT {
     @Test
     void rejectsSameSkuOnTwoVariants() {
         Product product = tShirt("TS-008");
-        product.addVariant("TS-008-M-BLK", "M", "Noir", null);
-        product.addVariant("TS-008-M-BLK", "L", "Noir", null);
+        product.addVariant("TS-008-M-BLK", "M", "Noir");
+        product.addVariant("TS-008-M-BLK", "L", "Noir");
 
         assertThatThrownBy(() -> products.saveAndFlush(product))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -154,8 +155,8 @@ class CatalogPersistenceIT {
     @Test
     void rejectsSameSizeAndColourTwiceForOneProduct() {
         Product product = tShirt("TS-009");
-        product.addVariant("TS-009-A", "M", "Noir", null);
-        product.addVariant("TS-009-B", "M", "Noir", null);
+        product.addVariant("TS-009-A", "M", "Noir");
+        product.addVariant("TS-009-B", "M", "Noir");
 
         assertThatThrownBy(() -> products.saveAndFlush(product))
                 .isInstanceOf(DataIntegrityViolationException.class);
