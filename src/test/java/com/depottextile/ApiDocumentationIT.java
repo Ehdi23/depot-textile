@@ -139,4 +139,9 @@ class ApiDocumentationIT {
                 .andExpect(jsonPath("$.displayRequestDuration").value(true))
                 .andExpect(jsonPath("$.docExpansion").value("none"));
     }
+
+    @Test
+    void documentIsAlsoPublicAsYaml() throws Exception {
+        mockMvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isOk());
+    }
 }

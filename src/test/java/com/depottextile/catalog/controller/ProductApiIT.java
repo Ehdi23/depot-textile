@@ -216,6 +216,7 @@ class ProductApiIT {
         mockMvc.perform(post("/api/products/{id}/variants", id).with(manager())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"size\": \"L\"}"))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNotEmpty())
                 .andExpect(jsonPath("$.sku").value("TS-010-02"))
                 .andExpect(jsonPath("$.size").value("L"));
         mockMvc.perform(post("/api/products/{id}/variants", id).with(manager())
@@ -284,6 +285,43 @@ class ProductApiIT {
             assertThat(variant.isActive()).isTrue();
         });
         assertThat(events.stream(ProductPriceChanged.class)).isEmpty();
+    }
+
+    @Test
+    void keepsTheDescriptionAndTheAlertThresholdGivenAtCreation() throws Exception {
+        create(T_SHIRT.formatted(", \"description\": \" Col rond, manches courtes \""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.description").value("Col rond, manches courtes"))
+                .andExpect(jsonPath("$.alertThreshold").value(3));
+
+        assertThat(products.findAll()).singleElement().satisfies(product -> {
+            assertThat(product.getDescription()).isEqualTo("Col rond, manches courtes");
+            assertThat(product.getAlertThreshold()).isEqualTo(3);
+        });
+    }
+
+    @Test
+    void updatesDescriptionCategoryBrandAndPurchasePriceOfProduct() throws Exception {
+        Product product = savedTShirt();
+        UUID categoryId = categories.saveAndFlush(new Category("T-shirts")).getId();
+        UUID brandId = brands.saveAndFlush(new Brand("Atlas")).getId();
+
+        mockMvc.perform(put("/api/products/{id}", product.getId()).with(manager())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"name": "T-shirt coton", "description": "Col rond", "categoryId": "%s",
+                                 "brandId": "%s", "purchasePrice": 950.00, "salePrice": 1500.00,
+                                 "alertThreshold": 3, "active": true}
+                                """.formatted(categoryId, brandId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Col rond"))
+                .andExpect(jsonPath("$.category.id").value(categoryId.toString()))
+                .andExpect(jsonPath("$.brand.id").value(brandId.toString()))
+                .andExpect(jsonPath("$.purchasePrice").value(950.00));
+
+        assertThat(product.getDescription()).isEqualTo("Col rond");
+        assertThat(product.getCategory().getId()).isEqualTo(categoryId);
+        assertThat(product.getBrand().getId()).isEqualTo(brandId);
+        assertThat(product.getPurchasePrice()).isEqualByComparingTo("950.00");
     }
 
     private ResultActions create(String body) throws Exception {

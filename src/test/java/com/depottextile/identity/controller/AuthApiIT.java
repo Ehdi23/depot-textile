@@ -2,6 +2,7 @@ package com.depottextile.identity.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +14,7 @@ import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -155,6 +157,26 @@ class AuthApiIT {
     @Test
     void identityOfCallerRequiresToken() throws Exception {
         mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokenOfAUserThatNoLongerExistsFindsNobody() throws Exception {
+        mockMvc.perform(get("/api/auth/me").with(jwt().jwt(token -> token.subject(UUID.randomUUID().toString()))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Utilisateur introuvable."));
+    }
+
+    @Test
+    void successfulLoginForgetsTheFailuresBeforeIt() throws Exception {
+        save("amina", Role.ADMIN);
+        for (int round = 0; round < 2; round++) {
+            for (int attempt = 0; attempt < 4; attempt++) {
+                login("amina", "mauvais-mot").andExpect(status().isUnauthorized());
+            }
+            login("amina", PASSWORD).andExpect(status().isOk());
+        }
+
+        assertThat(users.findByUsername("amina").orElseThrow().getFailedLogins()).isZero();
     }
 
     private AppUser save(String username, Role role) {

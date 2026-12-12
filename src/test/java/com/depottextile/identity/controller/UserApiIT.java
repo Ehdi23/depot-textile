@@ -9,8 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.depottextile.identity.Role;
+import com.depottextile.identity.UserDirectory;
 import com.depottextile.identity.entity.AppUser;
 import com.depottextile.identity.repository.AppUserRepository;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,6 +44,9 @@ class UserApiIT {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private UserDirectory directory;
 
     @Test
     void administratorCreatesAndListsUsers() throws Exception {
@@ -79,6 +84,63 @@ class UserApiIT {
         logIn("pin-login", "pin", "4321").andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty());
         logIn("login", "password", karim.getPasswordHash()).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refusesAPasswordLongerThanWhatCanBeHashed() throws Exception {
+        String user = "{\"username\": \"long\", \"displayName\": \"L\", \"role\": \"CASHIER\", \"password\": \"%s\"}";
+        AppUser karim = save("karim", Role.CASHIER);
+
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content(user.formatted("p".repeat(73))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value("Le mot de passe est trop long (72 octets au plus)."));
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content(user.formatted("é".repeat(37))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/users/{id}/password", karim.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"%s\"}".formatted("p".repeat(90))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/auth/setup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"a\", \"displayName\": \"A\", \"password\": \"%s\"}"
+                                .formatted("p".repeat(73))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content(user.formatted("p".repeat(72))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void acceptsAnAccentedPasswordOfExactlyWhatCanBeHashed() throws Exception {
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"accent\", \"displayName\": \"A\", \"role\": \"CASHIER\", "
+                                + "\"password\": \"%s\"}".formatted("é".repeat(36))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void refusesAMissingPasswordAsAnInvalidRequestNotAServerError() throws Exception {
+        AppUser karim = save("karim", Role.CASHIER);
+        String missing = "ne doit pas être vide";
+
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"sans\", \"displayName\": \"S\", \"role\": \"CASHIER\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(missing));
+        mockMvc.perform(post("/api/users").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"sans\", \"displayName\": \"S\", \"role\": \"CASHIER\", "
+                                + "\"password\": null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(missing));
+        mockMvc.perform(put("/api/users/{id}/password", karim.getId()).with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(missing));
+        mockMvc.perform(post("/api/auth/setup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"a\", \"displayName\": \"A\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(missing));
     }
 
     @Test
@@ -212,6 +274,15 @@ class UserApiIT {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"pin\": \"9876\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Utilisateur introuvable."));
+    }
+
+    @Test
+    void directoryGivesTheDisplayNameOfAUserToOtherModules() {
+        AppUser karim = users.saveAndFlush(
+                new AppUser("karim", "Karim B.", passwordEncoder.encode("caisse-2026"), Role.CASHIER));
+
+        assertThat(directory.displayNameOf(karim.getId())).contains("Karim B.");
+        assertThat(directory.displayNameOf(UUID.randomUUID())).isEmpty();
     }
 
     private AppUser save(String username, Role role) {

@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class SaleTest {
 
@@ -56,6 +57,30 @@ class SaleTest {
     @Test
     void saleWithoutPaymentHasNoPaymentMode() {
         assertThat(sale.getPaymentMode()).isNull();
+    }
+
+    @Test
+    void linesAreNumberedFromOneInTheOrderOfTheScans() {
+        sale.addLine(shirt, 1);
+        sale.addLine(variant("999.50"), 1);
+        sale.addLine(shirt, 1);
+        sale.addLine(variant("250.00"), 1);
+
+        assertThat(sale.getLines()).extracting(SaleLine::getLineNo).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void quantityOfALineCannotChangeOnceTheSaleIsHeld() {
+        sale.addLine(shirt, 1);
+        UUID lineId = UUID.randomUUID();
+        ReflectionTestUtils.setField(sale.getLines().get(0), "id", lineId);
+        sale.hold("plus tard");
+
+        assertThatThrownBy(() -> sale.changeQuantity(lineId, 4))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("sales.sale.not-open");
+        assertThat(sale.quantityOf(shirt.id())).isEqualTo(1);
+        assertThat(sale.getTotal()).isEqualByComparingTo("1500.00");
     }
 
     private static SellableVariant variant(String price) {

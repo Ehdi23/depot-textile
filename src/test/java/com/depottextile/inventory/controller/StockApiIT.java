@@ -24,6 +24,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -41,13 +42,14 @@ class StockApiIT {
     @Autowired
     private StockMovementRepository movements;
 
+    private ShopFixture shop;
     private UUID algiers;
     private UUID oran;
     private UUID variant;
 
     @BeforeEach
     void openShop() throws Exception {
-        ShopFixture shop = new ShopFixture(mockMvc);
+        shop = new ShopFixture(mockMvc);
         algiers = shop.store("ALG1");
         oran = shop.store("ORN1");
         variant = shop.variant("TS-M-BLK", "6130000000301", "1500.00");
@@ -165,6 +167,34 @@ class StockApiIT {
         assertThat(ledger.quantityOf(variant, algiers)).isEqualTo(1);
         assertThat(ledger.quantityOf(variant, oran)).isZero();
         assertThat(movements.count()).isEqualTo(1);
+    }
+
+    @Test
+    void movementsAreFilteredByVariantByStoreByBothOrNotAtAll() throws Exception {
+        UUID other = shop.variant("TS-L-BLK", "6130000000302", "1500.00");
+        correct(algiers, 10, "Inventaire").andExpect(status().isOk());
+        correct(oran, 5, "Inventaire").andExpect(status().isOk());
+        shop.stock(other, algiers, 2);
+
+        movementsOf(variant, null).andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.content[?(@.variantId != '%s')]".formatted(variant)).isEmpty());
+        movementsOf(null, algiers).andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.content[?(@.storeId != '%s')]".formatted(algiers)).isEmpty());
+        movementsOf(other, algiers).andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].quantity").value(2));
+        movementsOf(other, oran).andExpect(jsonPath("$.page.totalElements").value(0));
+        movementsOf(null, null).andExpect(jsonPath("$.page.totalElements").value(3));
+    }
+
+    private ResultActions movementsOf(UUID variantId, UUID storeId) throws Exception {
+        MockHttpServletRequestBuilder request = get("/api/stock/movements").with(role("MANAGER"));
+        if (variantId != null) {
+            request.param("variantId", variantId.toString());
+        }
+        if (storeId != null) {
+            request.param("storeId", storeId.toString());
+        }
+        return mockMvc.perform(request).andExpect(status().isOk());
     }
 
     private StockChange sale(int quantity, UUID saleId) {

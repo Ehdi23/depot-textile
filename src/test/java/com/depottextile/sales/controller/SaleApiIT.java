@@ -365,6 +365,64 @@ class SaleApiIT {
                 .andExpect(jsonPath("$.total").value(1500.00));
     }
 
+    @Test
+    void aSaleThatIsNoLongerOpenSaysSoBeforeLookingAtTheArticleOrTheStock() throws Exception {
+        UUID sale = openSale(register);
+        scan(sale, SHIRT_BARCODE);
+        UUID line = lineOf(sale);
+        mockMvc.perform(post("/api/sales/{id}/hold", sale).with(role("CASHIER"))).andExpect(status().isOk());
+
+        scan(sale, "inconnu").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette vente n'est plus en cours."));
+        scan(sale, "DRESS-M").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette vente n'est plus en cours."));
+        mockMvc.perform(put("/api/sales/{id}/lines/{line}", sale, line).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\": 9}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette vente n'est plus en cours."));
+        mockMvc.perform(put("/api/sales/{id}/lines/{line}", sale, UUID.randomUUID()).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\": 2}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette vente n'est plus en cours."));
+        mockMvc.perform(put("/api/sales/{id}/lines/{line}", sale, line).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\": 2}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
+                .andExpect(jsonPath("$.lines.length()").value(1))
+                .andExpect(jsonPath("$.lines[0].quantity").value(1));
+    }
+
+    @Test
+    void theLastPieceInStockIsNotShortOfStock() throws Exception {
+        UUID sale = openSale(register);
+
+        scan(sale, "DRESS-M").andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[0].quantity").value(1))
+                .andExpect(jsonPath("$.lines[0].insufficientStock").value(false));
+    }
+
+    @Test
+    void aHeldSaleShowsTheStockSoldElsewhereButAPaidSaleNeverLacksStock() throws Exception {
+        UUID held = openSale(register);
+        scan(held, "DRESS-M").andExpect(status().isOk());
+        mockMvc.perform(post("/api/sales/{id}/hold", held).with(role("CASHIER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[0].insufficientStock").value(false));
+        UUID paid = openSale(register);
+        scan(paid, "DRESS-M").andExpect(status().isOk());
+
+        pay(paid, "2500.00", "0").andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[0].insufficientStock").value(false));
+
+        mockMvc.perform(get("/api/sales/{id}", paid).with(role("CASHIER")))
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.lines[0].insufficientStock").value(false));
+        mockMvc.perform(get("/api/sales/{id}", held).with(role("CASHIER")))
+                .andExpect(jsonPath("$.status").value("HELD"))
+                .andExpect(jsonPath("$.lines[0].insufficientStock").value(true));
+    }
+
     private UUID openSale(UUID registerId) throws Exception {
         String response = mockMvc.perform(post("/api/sales").with(role("CASHIER"))
                         .contentType(MediaType.APPLICATION_JSON)
