@@ -55,6 +55,15 @@ public final class ShopFixture {
                 .andExpect(status().isOk());
     }
 
+    public UUID openSession(UUID registerId, String openingFloat) throws Exception {
+        String response = mockMvc.perform(post("/api/cash-sessions").with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"registerId\": \"%s\", \"openingFloat\": %s}".formatted(registerId, openingFloat)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(response, "$.id"));
+    }
+
     private UUID created(MockHttpServletRequestBuilder request, String body, String idPath) throws Exception {
         String response = mockMvc.perform(request.with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
                         .content(body))

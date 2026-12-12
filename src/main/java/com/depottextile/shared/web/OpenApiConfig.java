@@ -33,7 +33,7 @@ class OpenApiConfig {
     private static final String PROBLEM = "ProblemDetail";
     private static final String PROBLEM_JSON = "application/problem+json";
     private static final List<String> SECTIONS = List.of("Authentication", "User", "Store", "Category", "Brand",
-            "Product", "Variant lookup", "Stock", "Sale");
+            "Product", "Variant lookup", "Stock", "Cash session", "Sale");
 
     @Bean
     OpenAPI openApi() {

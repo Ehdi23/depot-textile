@@ -1,0 +1,18 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0010-add-sale-cash-session
+      author: depot-textile
+      comment: The session during which a sale was paid. Empty for the sales paid before sessions existed.
+      changes:
+        - addColumn:
+            tableName: sale
+            columns:
+              - column:
+                  name: cash_session_id
+                  type: uuid
+                  constraints: {foreignKeyName: fk_sale_cash_session, references: cash_session(id)}
+        - createIndex:
+            tableName: sale
+            indexName: ix_sale_cash_session
+            columns:
+              - column: {name: cash_session_id}

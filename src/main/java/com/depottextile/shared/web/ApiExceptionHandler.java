@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -42,6 +43,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleDataIntegrityViolation(Locale locale) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, message("error.data-conflict", null, locale));
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ProblemDetail handleChangeMadeByAnotherCallAtTheSameInstant(Locale locale) {
+        return problem(HttpStatus.CONFLICT, "error.concurrent-change", locale);
     }
 
     @ExceptionHandler(PropertyReferenceException.class)

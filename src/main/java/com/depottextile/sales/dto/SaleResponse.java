@@ -14,6 +14,7 @@ public record SaleResponse(
         UUID registerId,
         UUID storeId,
         UUID cashierId,
+        UUID cashSessionId,
         String holdLabel,
         List<SaleLineResponse> lines,
         BigDecimal total,

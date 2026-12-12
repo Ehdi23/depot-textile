@@ -1,0 +1,61 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0009-create-cash-session
+      author: depot-textile
+      comment: >-
+        Register sessions and the cash put in or taken out during them. open_register_id is unique
+        and emptied at closing, so a register never has two open sessions. request_id is chosen by
+        the caller, so a movement sent twice is recorded once.
+      changes:
+        - createTable:
+            tableName: cash_session
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_cash_session, nullable: false}}
+              - column: {name: version, type: bigint, constraints: {nullable: false}}
+              - column:
+                  name: register_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_cash_session_register, references: cash_register(id)}
+              - column:
+                  name: store_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_cash_session_store, references: store(id)}
+              - column: {name: open_register_id, type: uuid, constraints: {unique: true, uniqueConstraintName: uq_cash_session_open_register}}
+              - column: {name: status, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: opening_float, type: "numeric(12, 2)", constraints: {nullable: false}}
+              - column: {name: cash_sales, type: "numeric(12, 2)", constraints: {nullable: false}}
+              - column: {name: card_sales, type: "numeric(12, 2)", constraints: {nullable: false}}
+              - column: {name: sale_count, type: int, constraints: {nullable: false}}
+              - column: {name: cash_in, type: "numeric(12, 2)", constraints: {nullable: false}}
+              - column: {name: cash_out, type: "numeric(12, 2)", constraints: {nullable: false}}
+              - column: {name: counted_cash, type: "numeric(12, 2)"}
+              - column: {name: cash_difference, type: "numeric(12, 2)"}
+              - column: {name: opened_by, type: uuid, constraints: {nullable: false}}
+              - column: {name: opened_at, type: timestamp with time zone, constraints: {nullable: false}}
+              - column: {name: closed_by, type: uuid}
+              - column: {name: closed_at, type: timestamp with time zone}
+        - createIndex:
+            tableName: cash_session
+            indexName: ix_cash_session_register_opened_at
+            columns:
+              - column: {name: register_id}
+              - column: {name: opened_at}
+        - createTable:
+            tableName: cash_movement
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_cash_movement, nullable: false}}
+              - column:
+                  name: session_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_cash_movement_session, references: cash_session(id)}
+              - column: {name: request_id, type: uuid, constraints: {nullable: false, unique: true, uniqueConstraintName: uq_cash_movement_request}}
+              - column: {name: type, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: amount, type: "numeric(12, 2)", constraints: {nullable: false}}
+              - column: {name: reason, type: varchar(300), constraints: {nullable: false}}
+              - column: {name: user_id, type: uuid, constraints: {nullable: false}}
+              - column: {name: occurred_at, type: timestamp with time zone, constraints: {nullable: false}}
+        - createIndex:
+            tableName: cash_movement
+            indexName: ix_cash_movement_session
+            columns:
+              - column: {name: session_id}
