@@ -101,6 +101,7 @@ class CashSessionApiIT {
                 .andExpect(jsonPath("$.detail").value("La caisse indiquée n'existe pas."));
         open(register, "-1").andExpect(status().isBadRequest());
         open(register, "10.005").andExpect(status().isBadRequest());
+        open(register, "12345678901.00").andExpect(status().isBadRequest());
         open(register, "null").andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/cash-sessions").with(role("CASHIER")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"openingFloat\": 100}"))
@@ -179,6 +180,10 @@ class CashSessionApiIT {
         move(session, "CASH_IN", "-5", "Négatif").andExpect(status().isBadRequest());
         move(session, "CASH_IN", "10.00", "   ").andExpect(status().isBadRequest());
         move(session, "LOAN", "10.00", "Type inconnu").andExpect(status().isBadRequest());
+        move(session, "CASH_IN", "null", "Sans montant").andExpect(status().isBadRequest());
+        move(session, "CASH_IN", "10.005", "Trois décimales").andExpect(status().isBadRequest());
+        move(session, "CASH_IN", "12345678901.00", "Onze chiffres").andExpect(status().isBadRequest());
+        move(session, "CASH_IN", "10.00", "x".repeat(301)).andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"requestId\": \"%s\", \"type\": 1, \"amount\": 10, \"reason\": \"Type en chiffre\"}"
@@ -238,6 +243,19 @@ class CashSessionApiIT {
     }
 
     @Test
+    void movementsAreListedInTheOrderTheyHappenedAndAcceptAReasonOfThreeHundredCharacters() throws Exception {
+        UUID session = shop.openSession(register, "0");
+        move(session, "CASH_IN", "900.00", "x".repeat(300)).andExpect(status().isCreated());
+        move(session, "CASH_OUT", "100.00", "Ensuite").andExpect(status().isCreated());
+        move(session, "CASH_IN", "500.00", "Enfin").andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/cash-sessions/{id}/movements", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.content[0].amount").value(900.00))
+                .andExpect(jsonPath("$.content[1].amount").value(100.00))
+                .andExpect(jsonPath("$.content[2].amount").value(500.00));
+    }
+
+    @Test
     void aMovementAnswersWithTheAmountAsItIsStored() throws Exception {
         UUID session = shop.openSession(register, "0");
 
@@ -270,6 +288,8 @@ class CashSessionApiIT {
         move(session, "CASH_OUT", "800.00", "Achat de sacs");
 
         close(session, "-1").andExpect(status().isBadRequest());
+        close(session, "10.005").andExpect(status().isBadRequest());
+        close(session, "12345678901.00").andExpect(status().isBadRequest());
         close(session, "null").andExpect(status().isBadRequest());
         close(session, "5900.00").andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"))
@@ -320,7 +340,9 @@ class CashSessionApiIT {
         mockMvc.perform(get("/api/cash-sessions").with(role("CASHIER"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/cash-sessions").with(role("MANAGER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.page.totalElements").value(3));
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.content[1].id").value(second.toString()))
+                .andExpect(jsonPath("$.content[2].id").value(first.toString()));
         mockMvc.perform(get("/api/cash-sessions").param("registerId", register.toString())
                         .param("sort", "openingFloat,desc").with(role("MANAGER")))
                 .andExpect(jsonPath("$.page.totalElements").value(2))

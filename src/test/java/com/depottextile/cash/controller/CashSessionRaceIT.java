@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.depottextile.testsupport.ShopFixture;
 import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +27,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -48,6 +50,7 @@ class CashSessionRaceIT {
     private UUID store;
     private UUID register;
     private UUID variant;
+    private final List<UUID> otherVariants = new ArrayList<>();
 
     @BeforeEach
     void openShop() throws Exception {
@@ -56,11 +59,17 @@ class CashSessionRaceIT {
         register = shop.register(store, "C1");
         variant = shop.variant("RACE-SHIRT", SHIRT, "1500.00");
         shop.stock(variant, store, CALLERS);
+        for (int article = 0; article < CALLERS; article++) {
+            UUID other = shop.variant("RACE-" + article, barcodeOf(article), "1500.00");
+            shop.stock(other, store, 1);
+            otherVariants.add(other);
+        }
     }
 
     @AfterEach
     void leaveTheSharedDatabaseAsItWas() {
-        jdbc.update("delete from sale_line where variant_id = ?", variant);
+        otherVariants.add(variant);
+        jdbc.update("delete from sale_line where sale_id in (select id from sale where store_id = ?)", store);
         jdbc.update("delete from sale where store_id = ?", store);
         jdbc.update("delete from cash_movement where session_id in (select id from cash_session where store_id = ?)",
                 store);
@@ -69,27 +78,39 @@ class CashSessionRaceIT {
         jdbc.update("delete from stock_level where store_id = ?", store);
         jdbc.update("delete from cash_register where store_id = ?", store);
         jdbc.update("delete from store where id = ?", store);
-        UUID product = jdbc.queryForObject("select product_id from product_variant where id = ?", UUID.class, variant);
-        jdbc.update("delete from product_variant where id = ?", variant);
-        jdbc.update("delete from product where id = ?", product);
+        for (UUID article : otherVariants) {
+            UUID product = jdbc.queryForObject("select product_id from product_variant where id = ?", UUID.class,
+                    article);
+            jdbc.update("delete from product_variant where id = ?", article);
+            jdbc.update("delete from product where id = ?", product);
+        }
     }
 
     @RepeatedTest(3)
     void openingCalledByManyAtOnceOpensASingleSession() throws Exception {
         String body = "{\"registerId\": \"%s\", \"openingFloat\": 100}".formatted(register);
 
-        List<Integer> statuses = together(caller -> () -> mockMvc.perform(post("/api/cash-sessions")
-                        .with(role("CASHIER")).contentType(MediaType.APPLICATION_JSON).content(body))
-                .andReturn().getResponse().getStatus());
+        List<String> refusals = java.util.Collections.synchronizedList(new ArrayList<>());
+        List<Integer> statuses = together(caller -> () -> {
+            MockHttpServletResponse answer = mockMvc.perform(post("/api/cash-sessions")
+                            .with(role("CASHIER")).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andReturn().getResponse();
+            if (answer.getStatus() != 201) {
+                refusals.add(answer.getContentAsString(StandardCharsets.UTF_8));
+            }
+            return answer.getStatus();
+        });
 
         assertThat(statuses).filteredOn(status -> status == 201).hasSize(1);
         assertThat(statuses).filteredOn(status -> status == 409).hasSize(CALLERS - 1);
+        assertThat(refusals).hasSize(CALLERS - 1).allSatisfy(refusal ->
+                assertThat(refusal).contains("Une session est déjà ouverte sur cette caisse."));
         assertThat(jdbc.queryForObject("select count(*) from cash_session where register_id = ?", Integer.class,
                 register)).isEqualTo(1);
     }
 
     @RepeatedTest(3)
-    void salesPaidAtTheSameInstantAreAllCountedInTheSession() throws Exception {
+    void salesOfDifferentArticlesPaidAtTheSameInstantAreAllCountedInTheSession() throws Exception {
         UUID session = shop.openSession(register, "0");
         List<String> sales = new ArrayList<>();
         for (int caller = 0; caller < CALLERS; caller++) {
@@ -98,7 +119,8 @@ class CashSessionRaceIT {
                             .content("{\"registerId\": \"%s\"}".formatted(register)))
                     .andReturn().getResponse().getContentAsString(), "$.id");
             mockMvc.perform(post("/api/sales/{id}/lines", sale).with(role("CASHIER"))
-                            .contentType(MediaType.APPLICATION_JSON).content("{\"scan\": \"%s\"}".formatted(SHIRT)))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"scan\": \"%s\"}".formatted(barcodeOf(caller))))
                     .andExpect(status().isOk());
             sales.add(sale);
         }
@@ -157,6 +179,48 @@ class CashSessionRaceIT {
                 .andExpect(jsonPath("$.expectedCash").value(900.00));
         assertThat(jdbc.queryForObject("select count(*) from cash_movement where session_id = ?", Integer.class,
                 session)).isEqualTo(1);
+    }
+
+    @RepeatedTest(3)
+    void cashOutsSentAtTheSameInstantNeverTakeMoreThanTheDrawerHolds() throws Exception {
+        UUID session = shop.openSession(register, "300");
+
+        List<Integer> statuses = together(caller -> () -> mockMvc.perform(
+                        post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"requestId\": \"%s\", \"type\": \"CASH_OUT\", \"amount\": 100, "
+                                        .formatted(UUID.randomUUID()) + "\"reason\": \"Sacs\"}"))
+                .andReturn().getResponse().getStatus());
+
+        assertThat(statuses).filteredOn(status -> status == 201).hasSize(3);
+        assertThat(statuses).filteredOn(status -> status == 409).hasSize(CALLERS - 3);
+        mockMvc.perform(get("/api/cash-sessions/{id}", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.cashOut").value(300.00))
+                .andExpect(jsonPath("$.expectedCash").value(0));
+        assertThat(jdbc.queryForObject("select count(*) from cash_movement where session_id = ?", Integer.class,
+                session)).isEqualTo(3);
+    }
+
+    @RepeatedTest(3)
+    void closingCalledByManyAtOnceClosesOnceAndTheRegisterCanOpenAgain() throws Exception {
+        UUID session = shop.openSession(register, "300");
+
+        List<Integer> statuses = together(caller -> () -> mockMvc.perform(
+                        post("/api/cash-sessions/{id}/closing", session).with(role("CASHIER"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"countedCash\": %d}".formatted(300 + caller)))
+                .andReturn().getResponse().getStatus());
+
+        assertThat(statuses).filteredOn(status -> status == 200).hasSize(1);
+        assertThat(statuses).filteredOn(status -> status == 409).hasSize(CALLERS - 1);
+        mockMvc.perform(get("/api/cash-sessions/{id}", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.closedAt").isNotEmpty());
+        shop.openSession(register, "0");
+    }
+
+    private static String barcodeOf(int article) {
+        return "61300000008%02d".formatted(article);
     }
 
     private List<Integer> together(java.util.function.IntFunction<Callable<Integer>> call) throws Exception {

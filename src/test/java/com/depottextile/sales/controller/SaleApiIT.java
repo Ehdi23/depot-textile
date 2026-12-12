@@ -84,6 +84,8 @@ class SaleApiIT {
 
         pay(sale, "1500.00", "0").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(NO_SESSION));
+        pay(sale, "100.00", "0").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Paiement insuffisant : il manque 1400.00."));
 
         expectStock(shirt, 5);
         mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
