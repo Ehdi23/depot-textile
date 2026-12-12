@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -47,12 +48,15 @@ class CashSessionServiceTest {
     @Mock
     private CurrentUser currentUser;
 
+    @Mock
+    private ApplicationEventPublisher events;
+
     private CashSessionService service;
 
     @BeforeEach
     void createService() {
         Clock clock = Clock.fixed(Instant.parse("2026-01-10T08:00:00Z"), ZoneOffset.UTC);
-        service = new CashSessionService(sessions, movements, mapper, stores, currentUser, clock);
+        service = new CashSessionService(sessions, movements, mapper, stores, currentUser, events, clock);
     }
 
     @Test

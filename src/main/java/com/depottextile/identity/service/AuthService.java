@@ -1,6 +1,11 @@
 package com.depottextile.identity.service;
 
+import com.depottextile.identity.AccountChange;
+import com.depottextile.identity.AccountChanged;
+import com.depottextile.identity.AccountLocked;
 import com.depottextile.identity.CurrentUser;
+import com.depottextile.identity.LoginFailed;
+import com.depottextile.identity.LoginSucceeded;
 import com.depottextile.identity.Role;
 import com.depottextile.identity.dto.LoginRequest;
 import com.depottextile.identity.dto.PinLoginRequest;
@@ -19,7 +24,9 @@ import com.depottextile.shared.DomainException;
 import com.depottextile.shared.NotFoundException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -39,6 +46,7 @@ public class AuthService {
     private final TokenIssuer tokens;
     private final UserMapper mapper;
     private final CurrentUser currentUser;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @Transactional
@@ -52,19 +60,21 @@ public class AuthService {
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException anotherCallWon) {
             throw new ConflictException(SETUP_ALREADY_DONE);
         }
-        return mapper.toResponse(users.save(new AppUser(request.username(), request.displayName(), hash, Role.ADMIN)));
+        AppUser administrator = users.save(
+                new AppUser(request.username(), request.displayName(), hash, Role.ADMIN));
+        events.publishEvent(AccountChanged.of(administrator.getId(), AccountChange.FIRST_ADMINISTRATOR_CREATED,
+                administrator.getId()));
+        return mapper.toResponse(administrator);
     }
 
     @Transactional(noRollbackFor = DomainException.class)
     public TokenResponse logIn(LoginRequest request) {
-        AppUser user = activeUser(request.username());
-        return authenticate(user, request.password(), user.getPasswordHash());
+        return authenticate(request.username(), request.password(), false);
     }
 
     @Transactional(noRollbackFor = DomainException.class)
     public TokenResponse logInWithPin(PinLoginRequest request) {
-        AppUser user = activeUser(request.username());
-        return authenticate(user, request.pin(), user.getPinHash());
+        return authenticate(request.username(), request.pin(), true);
     }
 
     public UserResponse me() {
@@ -73,22 +83,37 @@ public class AuthService {
                 .orElseThrow(() -> new NotFoundException("identity.user.not-found"));
     }
 
-    private AppUser activeUser(String username) {
-        return users.findByUsername(username)
-                .filter(AppUser::isActive)
-                .orElseThrow(InvalidCredentialsException::new);
-    }
-
-    private TokenResponse authenticate(AppUser user, String secret, String expectedHash) {
+    private TokenResponse authenticate(String username, String secret, boolean withPin) {
+        AppUser user = activeUser(username, withPin);
         Instant now = clock.instant();
         if (user.isLockedAt(now)) {
+            events.publishEvent(new LoginFailed(user.getId(), withPin));
             throw new TooManyAttemptsException();
         }
+        String expectedHash = withPin ? user.getPinHash() : user.getPasswordHash();
         if (expectedHash == null || !passwordEncoder.matches(secret, expectedHash)) {
-            user.registerFailedLogin(now);
-            throw new InvalidCredentialsException();
+            throw failedAttempt(user, withPin, now);
         }
         user.registerSuccessfulLogin();
+        events.publishEvent(new LoginSucceeded(user.getId(), withPin));
         return tokens.issue(user, now);
+    }
+
+    private AppUser activeUser(String username, boolean withPin) {
+        Optional<AppUser> user = users.findByUsername(username);
+        if (user.isEmpty() || !user.get().isActive()) {
+            events.publishEvent(new LoginFailed(user.map(AppUser::getId).orElse(null), withPin));
+            throw new InvalidCredentialsException();
+        }
+        return user.get();
+    }
+
+    private InvalidCredentialsException failedAttempt(AppUser user, boolean withPin, Instant now) {
+        user.registerFailedLogin(now);
+        events.publishEvent(new LoginFailed(user.getId(), withPin));
+        if (user.isLockedAt(now)) {
+            events.publishEvent(new AccountLocked(user.getId(), user.getLockedUntil()));
+        }
+        return new InvalidCredentialsException();
     }
 }

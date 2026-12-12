@@ -69,6 +69,7 @@ class CashSessionRaceIT {
     @AfterEach
     void leaveTheSharedDatabaseAsItWas() {
         otherVariants.add(variant);
+        jdbc.update("delete from audit_entry where store_id = ?", store);
         jdbc.update("delete from sale_line where sale_id in (select id from sale where store_id = ?)", store);
         jdbc.update("delete from sale where store_id = ?", store);
         jdbc.update("delete from cash_movement where session_id in (select id from cash_session where store_id = ?)",

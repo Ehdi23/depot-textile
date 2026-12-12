@@ -1,0 +1,197 @@
+package com.depottextile.audit.controller;
+
+import static com.depottextile.testsupport.ShopFixture.role;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.depottextile.identity.LoginFailed;
+import com.jayway.jsonpath.JsonPath;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.IllegalTransactionStateException;
+
+/** Outside a test transaction: a refused login must still leave its line in the database. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("local")
+class AuditLoginIT {
+
+    private static final String USERNAME = "aud.karim";
+    private static final String UNKNOWN = "motdepasse-tape-par-erreur";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private ApplicationEventPublisher events;
+
+    private final String password = UUID.randomUUID().toString();
+    private final String pin = "%04d".formatted((int) (Math.random() * 10000));
+    private UUID user;
+
+    @BeforeEach
+    void createAccount() throws Exception {
+        String body = "{\"username\": \"%s\", \"displayName\": \"Karim\", \"role\": \"CASHIER\", "
+                .formatted(USERNAME) + "\"password\": \"%s\", \"pin\": \"%s\"}".formatted(password, pin);
+        user = UUID.fromString(JsonPath.read(mockMvc.perform(post("/api/users").with(role("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id"));
+    }
+
+    @AfterEach
+    void leaveTheSharedDatabaseAsItWas() {
+        jdbc.update("delete from audit_entry");
+        jdbc.update("delete from app_user");
+        jdbc.update("delete from installation");
+    }
+
+    @Test
+    void aLoginIsTracedWithItsModeAndItsAccount() throws Exception {
+        logIn(USERNAME, password).andExpect(status().isOk());
+        pinLogIn(USERNAME, pin).andExpect(status().isOk());
+
+        assertThat(entries("LOGIN_SUCCEEDED")).extracting(entry -> entry.get("NEW_VALUE"))
+                .containsExactly("PASSWORD", "PIN");
+        assertThat(entries("LOGIN_SUCCEEDED")).allSatisfy(entry -> {
+            assertThat(entry.get("USER_ID")).isEqualTo(user);
+            assertThat(entry.get("SUBJECT_ID")).isEqualTo(user);
+            assertThat(entry.get("SUBJECT_TYPE")).isEqualTo("USER");
+        });
+        assertThat(entries("LOGIN_FAILED")).isEmpty();
+    }
+
+    @Test
+    void aRefusedLoginStillLeavesItsLine() throws Exception {
+        logIn(USERNAME, "pas-le-bon").andExpect(status().isUnauthorized());
+        pinLogIn(USERNAME, "0000".equals(pin) ? "1111" : "0000").andExpect(status().isUnauthorized());
+
+        assertThat(entries("LOGIN_FAILED")).extracting(entry -> entry.get("NEW_VALUE"))
+                .containsExactly("PASSWORD", "PIN");
+        assertThat(entries("LOGIN_FAILED")).allSatisfy(entry ->
+                assertThat(entry.get("SUBJECT_ID")).isEqualTo(user));
+        assertThat(entries("LOGIN_SUCCEEDED")).isEmpty();
+    }
+
+    @Test
+    void anAttemptOnAnUnknownOrDeactivatedAccountIsTracedWithoutTheTextThatWasTyped() throws Exception {
+        logIn(UNKNOWN, "peu-importe").andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/users/{id}", user).with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\": \"Karim\", \"role\": \"CASHIER\", \"active\": false}"))
+                .andExpect(status().isOk());
+        logIn(USERNAME, password).andExpect(status().isUnauthorized());
+
+        List<Map<String, Object>> failures = entries("LOGIN_FAILED");
+        assertThat(failures).hasSize(2);
+        assertThat(failures.get(0).get("SUBJECT_ID")).isNull();
+        assertThat(failures.get(0).get("USER_ID")).isNull();
+        assertThat(failures.get(1).get("SUBJECT_ID")).isEqualTo(user);
+        assertThat(everyTextOfTheJournal()).doesNotContain(UNKNOWN);
+        mockMvc.perform(get("/api/audit-entries").param("action", "LOGIN_FAILED").param("sort", "occurredAt,asc")
+                        .with(role("MANAGER")))
+                .andExpect(jsonPath("$.content[0].userId").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].userDisplayName").value(nullValue()));
+    }
+
+    @Test
+    void theFifthFailureIsTracedAsALockAndTheAttemptsThatFollowAsFailures() throws Exception {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            logIn(USERNAME, "faux-" + attempt).andExpect(status().isUnauthorized());
+        }
+        logIn(USERNAME, password).andExpect(status().isTooManyRequests());
+
+        assertThat(entries("ACCOUNT_LOCKED")).singleElement().satisfies(entry -> {
+            assertThat(entry.get("SUBJECT_ID")).isEqualTo(user);
+            assertThat(entry.get("NEW_VALUE")).asString().isNotBlank();
+        });
+        assertThat(entries("LOGIN_FAILED")).hasSize(6);
+        assertThat(entries("LOGIN_SUCCEEDED")).isEmpty();
+    }
+
+    @Test
+    void noPasswordOrPinEverReachesTheJournal() throws Exception {
+        logIn(USERNAME, password).andExpect(status().isOk());
+        logIn(USERNAME, "secret-faux-9f3").andExpect(status().isUnauthorized());
+        pinLogIn(USERNAME, pin).andExpect(status().isOk());
+
+        assertThat(everyTextOfTheJournal()).doesNotContain(password).doesNotContain("secret-faux-9f3");
+        assertThat(jdbc.queryForList("select old_value, new_value, reason from audit_entry").toString())
+                .doesNotContain(pin);
+        assertThat(jdbc.queryForObject("select count(*) from audit_entry", Integer.class)).isEqualTo(4);
+    }
+
+    @Test
+    void theFirstAdministratorIsTracedAsItsOwnAuthor() throws Exception {
+        jdbc.update("delete from audit_entry");
+        jdbc.update("delete from app_user");
+        String admin = JsonPath.read(mockMvc.perform(post("/api/auth/setup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"aud.admin\", \"displayName\": \"Admin\", \"password\": \"%s\"}"
+                                .formatted(password)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+
+        assertThat(entries("FIRST_ADMINISTRATOR_CREATED")).singleElement().satisfies(entry -> {
+            assertThat(entry.get("USER_ID")).isEqualTo(UUID.fromString(admin));
+            assertThat(entry.get("SUBJECT_ID")).isEqualTo(UUID.fromString(admin));
+        });
+    }
+
+    @Test
+    void anEventPublishedOutsideATransactionIsRefusedInsteadOfBeingTracedOnItsOwn() {
+        assertThatThrownBy(() -> events.publishEvent(new LoginFailed(user, false)))
+                .isInstanceOf(IllegalTransactionStateException.class);
+
+        assertThat(entries("LOGIN_FAILED")).isEmpty();
+    }
+
+    @Test
+    void theJournalShowsTheNameOfTheAuthor() throws Exception {
+        logIn(USERNAME, password).andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/audit-entries").param("action", "LOGIN_SUCCEEDED").with(role("MANAGER")))
+                .andExpect(jsonPath("$.content[0].userDisplayName").value("Karim"))
+                .andExpect(jsonPath("$.content[0].userId").value(user.toString()));
+        mockMvc.perform(get("/api/audit-entries").param("action", "USER_CREATED").with(role("MANAGER")))
+                .andExpect(jsonPath("$.content[0].userDisplayName").isEmpty());
+    }
+
+    private ResultActions logIn(String username, String secret) throws Exception {
+        return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\": \"%s\", \"password\": \"%s\"}".formatted(username, secret)));
+    }
+
+    private ResultActions pinLogIn(String username, String secret) throws Exception {
+        return mockMvc.perform(post("/api/auth/pin-login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\": \"%s\", \"pin\": \"%s\"}".formatted(username, secret)));
+    }
+
+    private List<Map<String, Object>> entries(String action) {
+        return jdbc.queryForList("select * from audit_entry where action = ? order by occurred_at, id", action);
+    }
+
+    private String everyTextOfTheJournal() {
+        return jdbc.queryForList("select * from audit_entry").toString();
+    }
+}

@@ -1,0 +1,38 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0011-create-audit-entry
+      author: depot-textile
+      comment: >-
+        Journal of sensitive actions. user_id and subject_id are empty for a login attempt on an
+        unknown username. No foreign key: a line must outlive what it describes.
+      changes:
+        - createTable:
+            tableName: audit_entry
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_audit_entry, nullable: false}}
+              - column: {name: occurred_at, type: timestamp with time zone, constraints: {nullable: false}}
+              - column: {name: action, type: varchar(40), constraints: {nullable: false}}
+              - column: {name: user_id, type: uuid}
+              - column: {name: store_id, type: uuid}
+              - column: {name: subject_type, type: varchar(30), constraints: {nullable: false}}
+              - column: {name: subject_id, type: uuid}
+              - column: {name: old_value, type: varchar(300)}
+              - column: {name: new_value, type: varchar(300)}
+              - column: {name: reason, type: varchar(300)}
+        - createIndex:
+            tableName: audit_entry
+            indexName: ix_audit_entry_occurred_at
+            columns:
+              - column: {name: occurred_at}
+        - createIndex:
+            tableName: audit_entry
+            indexName: ix_audit_entry_user
+            columns:
+              - column: {name: user_id}
+              - column: {name: occurred_at}
+        - createIndex:
+            tableName: audit_entry
+            indexName: ix_audit_entry_action
+            columns:
+              - column: {name: action}
+              - column: {name: occurred_at}
