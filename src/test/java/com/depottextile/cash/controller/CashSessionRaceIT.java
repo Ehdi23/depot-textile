@@ -115,6 +115,50 @@ class CashSessionRaceIT {
                 .andExpect(jsonPath("$.expectedCash").value(1500.00 * CALLERS));
     }
 
+    @RepeatedTest(3)
+    void oneSalePaidManyTimesAtOnceIsPaidOnceAndTheOthersAreRefusedWithoutAnyFailure() throws Exception {
+        UUID session = shop.openSession(register, "0");
+        String sale = JsonPath.read(mockMvc.perform(post("/api/sales").with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"registerId\": \"%s\"}".formatted(register)))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(post("/api/sales/{id}/lines", sale).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"scan\": \"%s\"}".formatted(SHIRT)))
+                .andExpect(status().isOk());
+
+        List<Integer> statuses = together(caller -> () -> mockMvc.perform(
+                        post("/api/sales/{id}/payment", sale).with(role("CASHIER"))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"cashReceived\": 1500}"))
+                .andReturn().getResponse().getStatus());
+
+        assertThat(statuses).filteredOn(status -> status == 200).hasSize(1);
+        assertThat(statuses).filteredOn(status -> status == 409).hasSize(CALLERS - 1);
+        mockMvc.perform(get("/api/cash-sessions/{id}", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.saleCount").value(1))
+                .andExpect(jsonPath("$.cashSales").value(1500.00));
+        assertThat(jdbc.queryForObject("select quantity from stock_level where variant_id = ? and store_id = ?",
+                Integer.class, variant, store)).isEqualTo(CALLERS - 1);
+    }
+
+    @RepeatedTest(3)
+    void oneCashOutSentManyTimesAtOnceLeavesTheDrawerOnce() throws Exception {
+        UUID session = shop.openSession(register, "1000");
+        String body = "{\"requestId\": \"%s\", \"type\": \"CASH_OUT\", \"amount\": 100, \"reason\": \"Sacs\"}"
+                .formatted(UUID.randomUUID());
+
+        List<Integer> statuses = together(caller -> () -> mockMvc.perform(
+                        post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
+                                .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse().getStatus());
+
+        assertThat(statuses).containsOnly(201);
+        mockMvc.perform(get("/api/cash-sessions/{id}", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.cashOut").value(100.00))
+                .andExpect(jsonPath("$.expectedCash").value(900.00));
+        assertThat(jdbc.queryForObject("select count(*) from cash_movement where session_id = ?", Integer.class,
+                session)).isEqualTo(1);
+    }
+
     private List<Integer> together(java.util.function.IntFunction<Callable<Integer>> call) throws Exception {
         ExecutorService callers = Executors.newFixedThreadPool(CALLERS);
         CountDownLatch start = new CountDownLatch(1);

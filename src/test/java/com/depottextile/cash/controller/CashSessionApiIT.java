@@ -1,9 +1,11 @@
 package com.depottextile.cash.controller;
 
 import static com.depottextile.testsupport.ShopFixture.role;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -178,7 +180,18 @@ class CashSessionApiIT {
         move(session, "CASH_IN", "10.00", "   ").andExpect(status().isBadRequest());
         move(session, "LOAN", "10.00", "Type inconnu").andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"amount\": 10, \"reason\": \"Sans type\"}"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestId\": \"%s\", \"type\": 1, \"amount\": 10, \"reason\": \"Type en chiffre\"}"
+                                .formatted(UUID.randomUUID())))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestId\": \"%s\", \"amount\": 10, \"reason\": \"Sans type\"}"
+                                .formatted(UUID.randomUUID())))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\": \"CASH_IN\", \"amount\": 10, \"reason\": \"Sans identifiant\"}"))
                 .andExpect(status().isBadRequest());
         move(UUID.randomUUID(), "CASH_IN", "10.00", "Nulle part").andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Session de caisse introuvable."));
@@ -192,6 +205,61 @@ class CashSessionApiIT {
                 .andExpect(jsonPath("$.page.totalElements").value(0));
         mockMvc.perform(get("/api/cash-sessions/{id}/movements", UUID.randomUUID()).with(role("CASHIER")))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aMovementSentAgainWithTheSameRequestIdIsRecordedOnce() throws Exception {
+        UUID session = shop.openSession(register, "1000.00");
+        UUID other = shop.openSession(otherRegister, "1000.00");
+        UUID requestId = UUID.randomUUID();
+        String body = movement(requestId, "CASH_OUT", "300.00", "Achat de sacs");
+
+        String first = mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(JsonPath.<String>read(first, "$.id")))
+                .andExpect(jsonPath("$.amount").value(300.00));
+        mockMvc.perform(post("/api/cash-sessions/{id}/movements", other).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette demande a déjà servi pour une autre session de caisse."));
+
+        mockMvc.perform(get("/api/cash-sessions/{id}", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.cashOut").value(300.00))
+                .andExpect(jsonPath("$.expectedCash").value(700.00));
+        mockMvc.perform(get("/api/cash-sessions/{id}/movements", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+        mockMvc.perform(get("/api/cash-sessions/{id}", other).with(role("CASHIER")))
+                .andExpect(jsonPath("$.cashOut").value(0));
+    }
+
+    @Test
+    void aMovementAnswersWithTheAmountAsItIsStored() throws Exception {
+        UUID session = shop.openSession(register, "0");
+
+        mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(movement(UUID.randomUUID(), "CASH_IN", "1e2", "Appoint")))
+                .andExpect(status().isCreated())
+                .andExpect(content().string(containsString("\"amount\":100.00")));
+    }
+
+    @Test
+    void refusesAMovementThatWouldTakeTheTotalsBeyondWhatCanBeStored() throws Exception {
+        UUID session = shop.openSession(register, "0");
+        move(session, "CASH_IN", "9999999999.99", "Presque plein").andExpect(status().isCreated());
+
+        move(session, "CASH_IN", "0.01", "Un centime de trop").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Montant trop élevé : le total dépasserait 9999999999.99."));
+
+        mockMvc.perform(get("/api/cash-sessions/{id}", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.cashIn").value(9999999999.99));
+        mockMvc.perform(get("/api/cash-sessions/{id}/movements", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
     }
 
     @Test
@@ -277,7 +345,7 @@ class CashSessionApiIT {
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("NONE"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\": \"CASH_OUT\", \"amount\": 50, \"reason\": \"Sans droit\"}"))
+                        .content(movement(UUID.randomUUID(), "CASH_OUT", "50", "Sans droit")))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/cash-sessions/{id}/closing", session).with(role("NONE"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"countedCash\": 0}"))
@@ -303,7 +371,12 @@ class CashSessionApiIT {
     private ResultActions move(UUID session, String type, String amount, String reason) throws Exception {
         return mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"type\": \"%s\", \"amount\": %s, \"reason\": \"%s\"}".formatted(type, amount, reason)));
+                .content(movement(UUID.randomUUID(), type, amount, reason)));
+    }
+
+    private static String movement(UUID requestId, String type, String amount, String reason) {
+        return "{\"requestId\": \"%s\", \"type\": \"%s\", \"amount\": %s, \"reason\": \"%s\"}"
+                .formatted(requestId, type, amount, reason);
     }
 
     private ResultActions close(UUID session, String countedCash) throws Exception {

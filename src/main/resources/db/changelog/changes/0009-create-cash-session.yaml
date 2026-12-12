@@ -4,7 +4,8 @@ databaseChangeLog:
       author: depot-textile
       comment: >-
         Register sessions and the cash put in or taken out during them. open_register_id is unique
-        and emptied at closing, so a register never has two open sessions.
+        and emptied at closing, so a register never has two open sessions. request_id is chosen by
+        the caller, so a movement sent twice is recorded once.
       changes:
         - createTable:
             tableName: cash_session
@@ -47,6 +48,7 @@ databaseChangeLog:
                   name: session_id
                   type: uuid
                   constraints: {nullable: false, foreignKeyName: fk_cash_movement_session, references: cash_session(id)}
+              - column: {name: request_id, type: uuid, constraints: {nullable: false, unique: true, uniqueConstraintName: uq_cash_movement_request}}
               - column: {name: type, type: varchar(20), constraints: {nullable: false}}
               - column: {name: amount, type: "numeric(12, 2)", constraints: {nullable: false}}
               - column: {name: reason, type: varchar(300), constraints: {nullable: false}}

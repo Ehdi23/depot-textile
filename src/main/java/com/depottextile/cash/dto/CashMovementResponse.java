@@ -8,6 +8,7 @@ import java.util.UUID;
 public record CashMovementResponse(
         UUID id,
         UUID sessionId,
+        UUID requestId,
         CashMovementType type,
         BigDecimal amount,
         String reason,

@@ -78,6 +78,26 @@ class CashSessionTest {
     }
 
     @Test
+    void totalsStopAtTheLargestAmountTheDatabaseCanHold() {
+        BigDecimal largest = new BigDecimal("9999999999.99");
+        session.recordSale(largest, largest);
+        session.recordMovement(CashMovementType.CASH_IN, largest);
+
+        assertThatThrownBy(() -> session.recordSale(new BigDecimal("0.01"), BigDecimal.ZERO))
+                .isInstanceOf(ConflictException.class).hasMessage("cash.total.too-large");
+        assertThatThrownBy(() -> session.recordSale(BigDecimal.ZERO, new BigDecimal("0.01")))
+                .isInstanceOf(ConflictException.class).hasMessage("cash.total.too-large");
+        assertThatThrownBy(() -> session.recordMovement(CashMovementType.CASH_IN, new BigDecimal("0.01")))
+                .isInstanceOf(ConflictException.class).hasMessage("cash.total.too-large")
+                .satisfies(refusal -> assertThat(((ConflictException) refusal).getArguments())
+                        .containsExactly("9999999999.99"));
+        assertThat(session.getCashSales()).isEqualTo(largest);
+        assertThat(session.getCardSales()).isEqualTo(largest);
+        assertThat(session.getCashIn()).isEqualTo(largest);
+        assertThat(session.getSaleCount()).isEqualTo(1);
+    }
+
+    @Test
     void closingKeepsTheCountedCashAndItsDifferenceWithTheExpectedCash() {
         session.recordSale(new BigDecimal("1500"), BigDecimal.ZERO);
 

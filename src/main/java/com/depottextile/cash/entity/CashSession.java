@@ -25,6 +25,7 @@ import lombok.NoArgsConstructor;
 public class CashSession {
 
     private static final int MONEY_SCALE = 2;
+    private static final BigDecimal LARGEST_STORABLE = new BigDecimal("9999999999.99");
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -99,21 +100,22 @@ public class CashSession {
 
     public void recordSale(BigDecimal cashAmount, BigDecimal cardAmount) {
         requireOpen();
-        cashSales = money(cashSales.add(cashAmount));
-        cardSales = money(cardSales.add(cardAmount));
+        BigDecimal cashAfter = sum(cashSales, cashAmount);
+        cardSales = sum(cardSales, cardAmount);
+        cashSales = cashAfter;
         saleCount++;
     }
 
     public void recordMovement(CashMovementType type, BigDecimal amount) {
         requireOpen();
         if (type == CashMovementType.CASH_IN) {
-            cashIn = money(cashIn.add(amount));
+            cashIn = sum(cashIn, amount);
             return;
         }
         if (amount.compareTo(getExpectedCash()) > 0) {
             throw new ConflictException("cash.movement.exceeds-drawer", getExpectedCash().toPlainString());
         }
-        cashOut = money(cashOut.add(amount));
+        cashOut = sum(cashOut, amount);
     }
 
     public void close(BigDecimal counted, UUID userId, Instant now) {
@@ -130,6 +132,14 @@ public class CashSession {
         if (status != CashSessionStatus.OPEN) {
             throw new ConflictException("cash.session.closed");
         }
+    }
+
+    private static BigDecimal sum(BigDecimal total, BigDecimal amount) {
+        BigDecimal result = money(total.add(amount));
+        if (result.compareTo(LARGEST_STORABLE) > 0) {
+            throw new ConflictException("cash.total.too-large", LARGEST_STORABLE.toPlainString());
+        }
+        return result;
     }
 
     private static BigDecimal money(BigDecimal amount) {

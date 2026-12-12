@@ -14,6 +14,10 @@ spring:
     deserialization:
       # Quantities are whole numbers: 1.9 must be refused, not silently read as 1.
       accept-float-as-int: false
+    datatype:
+      enum:
+        # A type is sent by its name: 1 must be refused, not silently read as the second value.
+        fail-on-numbers-for-enums: true
 
 springdoc:
   swagger-ui:

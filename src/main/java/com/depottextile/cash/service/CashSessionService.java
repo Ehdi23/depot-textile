@@ -19,6 +19,7 @@ import com.depottextile.store.RegisterInfo;
 import com.depottextile.store.StoreDirectory;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -82,9 +83,13 @@ public class CashSessionService implements CashDesk {
     @Transactional
     public CashMovementResponse addMovement(UUID id, CashMovementRequest request) {
         CashSession session = locked(id);
+        Optional<CashMovement> alreadyRecorded = movements.findByRequestId(request.requestId());
+        if (alreadyRecorded.isPresent()) {
+            return mapper.toResponse(sameSession(alreadyRecorded.get(), id));
+        }
         session.recordMovement(request.type(), request.amount());
-        return mapper.toResponse(movements.save(new CashMovement(session.getId(), request.type(),
-                request.amount(), request.reason(), currentUser.id(), clock.instant())));
+        return mapper.toResponse(movements.save(new CashMovement(session.getId(), request.requestId(),
+                request.type(), request.amount(), request.reason(), currentUser.id(), clock.instant())));
     }
 
     public Page<CashMovementResponse> movements(UUID id, Pageable pageable) {
@@ -114,6 +119,13 @@ public class CashSessionService implements CashDesk {
         CashSession session = sessions.lockOpenOf(registerId).orElseThrow(() -> new ConflictException(NONE_OPEN));
         session.recordSale(cashKeptInDrawer, cardAmount);
         return session.getId();
+    }
+
+    private static CashMovement sameSession(CashMovement movement, UUID sessionId) {
+        if (!movement.getSessionId().equals(sessionId)) {
+            throw new ConflictException("cash.movement.request-reused");
+        }
+        return movement;
     }
 
     private CashSession locked(UUID id) {

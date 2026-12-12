@@ -74,7 +74,9 @@ public class CashSessionController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('CASHIER')")
     @Operation(summary = "Put cash in the drawer or take cash out of it, with a reason",
-            description = "Taking out more than the drawer holds is refused.")
+            description = "Taking out more than the drawer holds is refused. requestId is a UUID chosen by "
+                    + "the caller: sending the same movement again answers with the first one and records "
+                    + "nothing more.")
     public CashMovementResponse addMovement(@PathVariable UUID id, @Valid @RequestBody CashMovementRequest request) {
         return service.addMovement(id, request);
     }
