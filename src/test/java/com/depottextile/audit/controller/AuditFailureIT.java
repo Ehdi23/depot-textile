@@ -62,6 +62,8 @@ class AuditFailureIT {
 
     @AfterEach
     void leaveTheSharedDatabaseAsItWas() {
+        jdbc.update("delete from cash_movement where session_id in (select id from cash_session "
+                + "where store_id = ?)", store);
         jdbc.update("delete from cash_session where store_id = ?", store);
         jdbc.update("delete from stock_movement where store_id = ?", store);
         jdbc.update("delete from stock_level where store_id = ?", store);
@@ -110,6 +112,43 @@ class AuditFailureIT {
                 product)).isEqualByComparingTo("1500");
         assertThat(jdbc.queryForObject("select role from app_user where id = ?", String.class, user))
                 .isEqualTo("CASHIER");
+    }
+
+    @Test
+    void aLoginThatCannotBeTracedIsRefusedWhateverItsOutcome() throws Exception {
+        for (String secret : new String[] {"x", "pas-le-bon"}) {
+            mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\": \"fail.user\", \"password\": \"%s\"}".formatted(secret)))
+                    .andExpect(status().isInternalServerError());
+        }
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"fail.nobody\", \"password\": \"x\"}"))
+                .andExpect(status().isInternalServerError());
+    }
+
+    @Test
+    void aCashMovementOrAClosingThatCannotBeTracedDoesNotHappen() throws Exception {
+        UUID session = UUID.randomUUID();
+        jdbc.update("""
+                insert into cash_session (id, version, register_id, store_id, open_register_id, status,
+                    opening_float, cash_sales, card_sales, sale_count, cash_in, cash_out, opened_by, opened_at)
+                values (?, 0, ?, ?, ?, 'OPEN', 500, 0, 0, 0, 0, 0, ?, current_timestamp)
+                """, session, register, store, register, user);
+
+        mockMvc.perform(post("/api/cash-sessions/{id}/movements", session).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestId\": \"%s\", \"type\": \"CASH_OUT\", \"amount\": 100, "
+                                .formatted(UUID.randomUUID()) + "\"reason\": \"Sacs\"}"))
+                .andExpect(status().isInternalServerError());
+        mockMvc.perform(post("/api/cash-sessions/{id}/closing", session).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"countedCash\": 500}"))
+                .andExpect(status().isInternalServerError());
+
+        assertThat(count("cash_movement where session_id = ?", session)).isZero();
+        assertThat(jdbc.queryForObject("select status from cash_session where id = ?", String.class, session))
+                .isEqualTo("OPEN");
+        assertThat(jdbc.queryForObject("select cash_out from cash_session where id = ?",
+                java.math.BigDecimal.class, session)).isEqualByComparingTo("0");
     }
 
     private int count(String tableAndCondition, UUID id) {

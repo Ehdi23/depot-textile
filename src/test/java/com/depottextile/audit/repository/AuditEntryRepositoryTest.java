@@ -6,6 +6,7 @@ import com.depottextile.audit.entity.AuditEntry;
 import jakarta.persistence.Column;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
@@ -22,10 +23,12 @@ class AuditEntryRepositoryTest {
         assertThat(AuditEntry.class.getMethods()).extracting(Method::getName)
                 .noneMatch(name -> name.startsWith("set"));
         assertThat(Arrays.stream(AuditEntry.class.getDeclaredFields())
-                .filter(field -> field.isAnnotationPresent(Column.class)))
-                .isNotEmpty()
-                .allSatisfy(field -> assertThat(field.getAnnotation(Column.class).updatable())
-                        .as(field.getName()).isFalse());
+                .filter(field -> !Modifier.isStatic(field.getModifiers()) && !"id".equals(field.getName())))
+                .hasSize(9)
+                .allSatisfy(field -> {
+                    assertThat(field.getAnnotation(Column.class)).as(field.getName()).isNotNull();
+                    assertThat(field.getAnnotation(Column.class).updatable()).as(field.getName()).isFalse();
+                });
         assertThat(AuditEntry.class.getDeclaredFields()).extracting(Field::getName)
                 .contains("occurredAt", "action", "userId", "oldValue", "newValue", "reason");
     }

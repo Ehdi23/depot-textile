@@ -12,6 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.depottextile.identity.LoginFailed;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -93,32 +96,41 @@ class AuditLoginIT {
 
     @Test
     void aRefusedLoginStillLeavesItsLine() throws Exception {
+        String wrongPin = "0000".equals(pin) ? "1111" : "0000";
         logIn(USERNAME, "pas-le-bon").andExpect(status().isUnauthorized());
-        pinLogIn(USERNAME, "0000".equals(pin) ? "1111" : "0000").andExpect(status().isUnauthorized());
+        pinLogIn(USERNAME, wrongPin).andExpect(status().isUnauthorized());
 
         assertThat(entries("LOGIN_FAILED")).extracting(entry -> entry.get("NEW_VALUE"))
                 .containsExactly("PASSWORD", "PIN");
-        assertThat(entries("LOGIN_FAILED")).allSatisfy(entry ->
-                assertThat(entry.get("SUBJECT_ID")).isEqualTo(user));
+        assertThat(entries("LOGIN_FAILED")).allSatisfy(entry -> {
+            assertThat(entry.get("SUBJECT_ID")).isEqualTo(user);
+            assertThat(entry.get("USER_ID")).isNull();
+        });
+        assertThat(textsOfTheJournal()).doesNotContain("pas-le-bon").doesNotContain(wrongPin);
         assertThat(entries("LOGIN_SUCCEEDED")).isEmpty();
     }
 
     @Test
     void anAttemptOnAnUnknownOrDeactivatedAccountIsTracedWithoutTheTextThatWasTyped() throws Exception {
         logIn(UNKNOWN, "peu-importe").andExpect(status().isUnauthorized());
+        pinLogIn(UNKNOWN, "7391").andExpect(status().isUnauthorized());
         mockMvc.perform(put("/api/users/{id}", user).with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"displayName\": \"Karim\", \"role\": \"CASHIER\", \"active\": false}"))
                 .andExpect(status().isOk());
         logIn(USERNAME, password).andExpect(status().isUnauthorized());
 
         List<Map<String, Object>> failures = entries("LOGIN_FAILED");
-        assertThat(failures).hasSize(2);
+        assertThat(failures).hasSize(3);
         assertThat(failures.get(0).get("SUBJECT_ID")).isNull();
         assertThat(failures.get(0).get("USER_ID")).isNull();
-        assertThat(failures.get(1).get("SUBJECT_ID")).isEqualTo(user);
-        assertThat(everyTextOfTheJournal()).doesNotContain(UNKNOWN);
+        assertThat(failures).extracting(entry -> entry.get("NEW_VALUE")).containsExactly("PASSWORD", "PIN", "PASSWORD");
+        assertThat(failures.get(2).get("SUBJECT_ID")).isEqualTo(user);
+        assertThat(everyTextOfTheJournal()).doesNotContain(UNKNOWN).doesNotContain("peu-importe")
+                .doesNotContain(password);
+        assertThat(textsOfTheJournal()).doesNotContain("7391");
         mockMvc.perform(get("/api/audit-entries").param("action", "LOGIN_FAILED").param("sort", "occurredAt,asc")
                         .with(role("MANAGER")))
+                .andExpect(jsonPath("$.page.totalElements").value(3))
                 .andExpect(jsonPath("$.content[0].userId").value(nullValue()))
                 .andExpect(jsonPath("$.content[0].userDisplayName").value(nullValue()));
     }
@@ -129,12 +141,20 @@ class AuditLoginIT {
             logIn(USERNAME, "faux-" + attempt).andExpect(status().isUnauthorized());
         }
         logIn(USERNAME, password).andExpect(status().isTooManyRequests());
+        pinLogIn(USERNAME, pin).andExpect(status().isTooManyRequests());
 
+        Instant lockedUntil = jdbc.queryForObject("select locked_until from app_user where id = ?",
+                OffsetDateTime.class, user).toInstant();
         assertThat(entries("ACCOUNT_LOCKED")).singleElement().satisfies(entry -> {
             assertThat(entry.get("SUBJECT_ID")).isEqualTo(user);
-            assertThat(entry.get("NEW_VALUE")).asString().isNotBlank();
+            assertThat(Instant.parse(entry.get("NEW_VALUE").toString()).truncatedTo(ChronoUnit.MILLIS))
+                    .isEqualTo(lockedUntil.truncatedTo(ChronoUnit.MILLIS));
         });
-        assertThat(entries("LOGIN_FAILED")).hasSize(6);
+        assertThat(entries("LOGIN_FAILED")).hasSize(7);
+        assertThat(entries("LOGIN_FAILED")).extracting(entry -> entry.get("NEW_VALUE"))
+                .endsWith("PASSWORD", "PIN");
+        assertThat(everyTextOfTheJournal()).doesNotContain(password).doesNotContain("faux-");
+        assertThat(textsOfTheJournal()).doesNotContain(pin);
         assertThat(entries("LOGIN_SUCCEEDED")).isEmpty();
     }
 
@@ -249,6 +269,11 @@ class AuditLoginIT {
 
     private List<Map<String, Object>> entries(String action) {
         return jdbc.queryForList("select * from audit_entry where action = ? order by occurred_at, id", action);
+    }
+
+    private String textsOfTheJournal() {
+        return jdbc.queryForList("select old_value, new_value, reason from audit_entry where action <> ?",
+                "ACCOUNT_LOCKED").toString();
     }
 
     private String everyTextOfTheJournal() {

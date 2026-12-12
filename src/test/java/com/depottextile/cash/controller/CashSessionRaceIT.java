@@ -180,6 +180,8 @@ class CashSessionRaceIT {
                 .andExpect(jsonPath("$.expectedCash").value(900.00));
         assertThat(jdbc.queryForObject("select count(*) from cash_movement where session_id = ?", Integer.class,
                 session)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from audit_entry where subject_id = ? and action = ?",
+                Integer.class, session, "CASH_TAKEN_OUT")).isEqualTo(1);
     }
 
     @RepeatedTest(3)

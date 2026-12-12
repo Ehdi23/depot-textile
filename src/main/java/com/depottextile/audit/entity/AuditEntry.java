@@ -15,7 +15,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** Written once: no setter, every column refuses an update, and the repository cannot delete. */
+/** Written once: no setter, no column Hibernate would update, and a repository that cannot delete. */
 @Entity
 @Table(name = "audit_entry")
 @Getter

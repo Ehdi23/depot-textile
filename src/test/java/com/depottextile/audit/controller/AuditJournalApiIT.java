@@ -118,6 +118,8 @@ class AuditJournalApiIT {
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].newValue").value("800.00"))
                 .andExpect(jsonPath("$.content[0].reason").value("Achat de sacs"))
+                .andExpect(jsonPath("$.content[0].userId").value(ACTOR))
+                .andExpect(jsonPath("$.content[0].storeId").value(store.toString()))
                 .andExpect(jsonPath("$.content[0].subjectId").value(session.toString()));
         journal("CASH_PUT_IN")
                 .andExpect(jsonPath("$.page.totalElements").value(1))
@@ -127,6 +129,8 @@ class AuditJournalApiIT {
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].oldValue").value("4500.00"))
                 .andExpect(jsonPath("$.content[0].newValue").value("4400.00"))
+                .andExpect(jsonPath("$.content[0].storeId").value(store.toString()))
+                .andExpect(jsonPath("$.content[0].subjectId").value(session.toString()))
                 .andExpect(jsonPath("$.content[0].userId").value(ACTOR));
     }
 
@@ -157,22 +161,31 @@ class AuditJournalApiIT {
         journal("USER_CREATED")
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].newValue").value("CASHIER"))
+                .andExpect(jsonPath("$.content[0].oldValue").isEmpty())
                 .andExpect(jsonPath("$.content[0].subjectType").value("USER"))
                 .andExpect(jsonPath("$.content[0].subjectId").value(user))
                 .andExpect(jsonPath("$.content[0].userId").value(ACTOR));
         journal("USER_ROLE_CHANGED")
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].oldValue").value("CASHIER"))
-                .andExpect(jsonPath("$.content[0].newValue").value("MANAGER"));
-        journal("USER_DEACTIVATED").andExpect(jsonPath("$.page.totalElements").value(1));
-        journal("USER_REACTIVATED").andExpect(jsonPath("$.page.totalElements").value(1));
+                .andExpect(jsonPath("$.content[0].newValue").value("MANAGER"))
+                .andExpect(jsonPath("$.content[0].userId").value(ACTOR))
+                .andExpect(jsonPath("$.content[0].subjectId").value(user));
+        journal("USER_DEACTIVATED").andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].userId").value(ACTOR));
+        journal("USER_REACTIVATED").andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].userId").value(ACTOR))
+                .andExpect(jsonPath("$.content[0].subjectId").value(user));
         journal("PASSWORD_CHANGED")
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].subjectId").value(user))
+                .andExpect(jsonPath("$.content[0].userId").value(ACTOR))
                 .andExpect(jsonPath("$.content[0].oldValue").isEmpty())
                 .andExpect(jsonPath("$.content[0].newValue").isEmpty());
         journal("PIN_CHANGED")
                 .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].subjectId").value(user))
+                .andExpect(jsonPath("$.content[0].userId").value(ACTOR))
                 .andExpect(jsonPath("$.content[0].newValue").isEmpty());
         String everything = mockMvc.perform(get("/api/audit-entries").param("size", "200").with(role("MANAGER")))
                 .andReturn().getResponse().getContentAsString();
@@ -195,9 +208,18 @@ class AuditJournalApiIT {
                 .andExpect(jsonPath("$.page.totalElements").value(3))
                 .andExpect(jsonPath("$.content[0].action").value("CASH_SESSION_OPENED"))
                 .andExpect(jsonPath("$.content[2].newValue").value("5"));
-        mockMvc.perform(get("/api/audit-entries").param("storeId", otherStore.toString()).with(role("MANAGER")))
+        String inTheOtherStore = mockMvc.perform(get("/api/audit-entries").param("storeId", otherStore.toString())
+                        .with(role("MANAGER")))
                 .andExpect(jsonPath("$.page.totalElements").value(1))
-                .andExpect(jsonPath("$.content[0].newValue").value("7"));
+                .andExpect(jsonPath("$.content[0].newValue").value("7"))
+                .andReturn().getResponse().getContentAsString();
+        String instant = JsonPath.read(inTheOtherStore, "$.content[0].occurredAt");
+        mockMvc.perform(get("/api/audit-entries").param("storeId", otherStore.toString()).param("from", instant)
+                        .with(role("MANAGER")))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+        mockMvc.perform(get("/api/audit-entries").param("storeId", otherStore.toString()).param("to", instant)
+                        .with(role("MANAGER")))
+                .andExpect(jsonPath("$.page.totalElements").value(0));
         mockMvc.perform(get("/api/audit-entries").param("userId", ACTOR).with(role("MANAGER")))
                 .andExpect(jsonPath("$.page.totalElements").value(3));
         mockMvc.perform(get("/api/audit-entries").param("userId", UUID.randomUUID().toString())
