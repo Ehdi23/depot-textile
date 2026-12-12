@@ -1,5 +1,6 @@
 package com.depottextile.sales.service;
 
+import com.depottextile.cash.CashDesk;
 import com.depottextile.catalog.SellableVariant;
 import com.depottextile.catalog.VariantCatalog;
 import com.depottextile.identity.CurrentUser;
@@ -52,6 +53,7 @@ public class SaleService {
     private final VariantCatalog catalog;
     private final StoreDirectory stores;
     private final StockLedger stock;
+    private final CashDesk cash;
     private final UserDirectory users;
     private final CurrentUser currentUser;
     private final ApplicationEventPublisher events;
@@ -63,6 +65,7 @@ public class SaleService {
         if (!register.active() || !register.store().active()) {
             throw new ConflictException("sales.register.inactive");
         }
+        cash.requireOpenSession(register.id());
         Sale sale = new Sale(register.id(), register.store().id(), currentUser.id(), clock.instant());
         return response(sales.saveAndFlush(sale));
     }
@@ -125,10 +128,13 @@ public class SaleService {
     public SaleResponse pay(UUID id, PaymentRequest request) {
         Sale sale = find(id);
         sale.requirePayableWith(request.cashReceived(), request.cardAmount());
+        cash.requireOpenSession(sale.getRegisterId());
         UUID cashierId = currentUser.id();
         takeFromStock(sale, cashierId);
+        UUID sessionId = cash.recordSale(sale.getRegisterId(), sale.getTotal().subtract(request.cardAmount()),
+                request.cardAmount());
         String number = String.format("V-%08d", sales.nextNumber());
-        sale.complete(number, cashierId, request.cashReceived(), request.cardAmount(), clock.instant());
+        sale.complete(number, cashierId, sessionId, request.cashReceived(), request.cardAmount(), clock.instant());
         events.publishEvent(new SaleCompleted(sale.getId(), number, sale.getStoreId(), sale.getRegisterId(),
                 cashierId, sale.getTotal(), sale.getTotal().subtract(sale.getCardAmount()), sale.getCardAmount(),
                 sale.getCompletedAt()));

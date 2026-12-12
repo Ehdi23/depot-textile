@@ -36,6 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
 class SaleApiIT {
 
     private static final String SHIRT_BARCODE = "6130000000501";
+    private static final String NO_SESSION =
+            "Aucune session n'est ouverte sur cette caisse : ouvrez la caisse avant de vendre.";
 
     @Autowired
     private MockMvc mockMvc;
@@ -48,6 +50,7 @@ class SaleApiIT {
     private UUID register;
     private UUID shirt;
     private UUID dress;
+    private UUID session;
 
     @BeforeEach
     void openShop() throws Exception {
@@ -58,6 +61,44 @@ class SaleApiIT {
         dress = shop.variant("DRESS-M", "6130000000502", "2500.00");
         shop.stock(shirt, store, 5);
         shop.stock(dress, store, 1);
+        session = shop.openSession(register, "5000.00");
+    }
+
+    @Test
+    void refusesToStartASaleOnARegisterWhoseSessionIsNotOpen() throws Exception {
+        UUID closedRegister = shop.register(store, "C2");
+
+        mockMvc.perform(post("/api/sales").with(role("CASHIER")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"registerId\": \"%s\"}".formatted(closedRegister)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(NO_SESSION));
+    }
+
+    @Test
+    void refusesToPayOnceTheSessionIsClosedAndLeavesTheStockAndTheSaleUntouched() throws Exception {
+        UUID sale = openSale(register);
+        scan(sale, SHIRT_BARCODE);
+        mockMvc.perform(post("/api/cash-sessions/{id}/closing", session).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"countedCash\": 5000}"))
+                .andExpect(status().isOk());
+
+        pay(sale, "1500.00", "0").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(NO_SESSION));
+
+        expectStock(shirt, 5);
+        mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.cashSessionId").isEmpty());
+        assertThat(events.stream(SaleCompleted.class)).isEmpty();
+    }
+
+    @Test
+    void aPaidSaleCarriesTheSessionDuringWhichItWasPaid() throws Exception {
+        UUID sale = openSale(register);
+        scan(sale, SHIRT_BARCODE);
+
+        pay(sale, "1500.00", "0").andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashSessionId").value(session.toString()));
     }
 
     @Test

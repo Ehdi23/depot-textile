@@ -53,6 +53,9 @@ public class Sale {
     @Column(name = "cashier_id", nullable = false)
     private UUID cashierId;
 
+    @Column(name = "cash_session_id")
+    private UUID cashSessionId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private SaleStatus status = SaleStatus.OPEN;
@@ -167,10 +170,12 @@ public class Sale {
         }
     }
 
-    public void complete(String saleNumber, UUID payingCashierId, BigDecimal cash, BigDecimal card, Instant now) {
+    public void complete(String saleNumber, UUID payingCashierId, UUID sessionId, BigDecimal cash, BigDecimal card,
+            Instant now) {
         requirePayableWith(cash, card);
         number = saleNumber;
         cashierId = payingCashierId;
+        cashSessionId = sessionId;
         cashReceived = money(cash);
         cardAmount = money(card);
         changeGiven = money(cash.add(card).subtract(total));

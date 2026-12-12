@@ -65,13 +65,17 @@ class DemoProfileIT {
     }
 
     @Test
-    void cashierLogsInWithThePinAndSellsADemoArticleAtOnce() throws Exception {
+    void cashierLogsInWithThePinOpensTheRegisterAndSellsADemoArticle() throws Exception {
         String token = JsonPath.read(mockMvc.perform(post("/api/auth/pin-login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\": \"caissier\", \"pin\": \"%s\"}".formatted(PIN)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), "$.accessToken");
         String bearer = "Bearer " + token;
+        mockMvc.perform(post("/api/cash-sessions").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"registerId\": \"%s\", \"openingFloat\": 5000}".formatted(REGISTER)))
+                .andExpect(status().isCreated());
         String sale = JsonPath.read(mockMvc.perform(post("/api/sales").header("Authorization", bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"registerId\": \"%s\"}".formatted(REGISTER)))
