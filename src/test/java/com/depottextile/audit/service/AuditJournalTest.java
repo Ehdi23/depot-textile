@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -47,5 +48,17 @@ class AuditJournalTest {
         assertThat(saved.getValue().getOldValue()).isEqualTo("avant");
         assertThat(saved.getValue().getNewValue()).isEqualTo("après");
         assertThat(saved.getValue().getOccurredAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void aLineKeepsTheInstantTheDatabaseCanStoreSoThatReadingItBackGivesTheSameOne() {
+        Instant precise = Instant.parse("2026-01-10T09:00:00.123456789Z");
+        AuditJournal journal = new AuditJournal(entries, currentUser, Clock.fixed(precise, ZoneOffset.UTC));
+
+        journal.on(AccountChanged.of(UUID.randomUUID(), AccountChange.PIN_CHANGED, UUID.randomUUID()));
+
+        ArgumentCaptor<AuditEntry> saved = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(entries).save(saved.capture());
+        assertThat(saved.getValue().getOccurredAt()).isEqualTo(Instant.parse("2026-01-10T09:00:00.123456Z"));
     }
 }

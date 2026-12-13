@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -21,6 +22,8 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AuditEntry {
+
+    private static final ChronoUnit STORED_PRECISION = ChronoUnit.MICROS;
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -57,7 +60,7 @@ public class AuditEntry {
     @Builder
     AuditEntry(Instant occurredAt, AuditAction action, UUID userId, UUID storeId, String subjectType,
             UUID subjectId, String oldValue, String newValue, String reason) {
-        this.occurredAt = occurredAt;
+        this.occurredAt = occurredAt.truncatedTo(STORED_PRECISION);
         this.action = action;
         this.userId = userId;
         this.storeId = storeId;
