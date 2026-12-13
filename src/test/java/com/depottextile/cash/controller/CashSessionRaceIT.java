@@ -70,6 +70,7 @@ class CashSessionRaceIT {
     void leaveTheSharedDatabaseAsItWas() {
         otherVariants.add(variant);
         jdbc.update("delete from audit_entry where store_id = ?", store);
+        jdbc.update("delete from sale_scan where sale_id in (select id from sale where store_id = ?)", store);
         jdbc.update("delete from sale_line where sale_id in (select id from sale where store_id = ?)", store);
         jdbc.update("delete from sale where store_id = ?", store);
         jdbc.update("delete from cash_movement where session_id in (select id from cash_session where store_id = ?)",
@@ -121,7 +122,7 @@ class CashSessionRaceIT {
                     .andReturn().getResponse().getContentAsString(), "$.id");
             mockMvc.perform(post("/api/sales/{id}/lines", sale).with(role("CASHIER"))
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"scan\": \"%s\"}".formatted(barcodeOf(caller))))
+                            .content(scanOf(barcodeOf(caller))))
                     .andExpect(status().isOk());
             sales.add(sale);
         }
@@ -146,7 +147,7 @@ class CashSessionRaceIT {
                         .content("{\"registerId\": \"%s\"}".formatted(register)))
                 .andReturn().getResponse().getContentAsString(), "$.id");
         mockMvc.perform(post("/api/sales/{id}/lines", sale).with(role("CASHIER"))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"scan\": \"%s\"}".formatted(SHIRT)))
+                        .contentType(MediaType.APPLICATION_JSON).content(scanOf(SHIRT)))
                 .andExpect(status().isOk());
 
         List<Integer> statuses = together(caller -> () -> mockMvc.perform(
@@ -220,6 +221,31 @@ class CashSessionRaceIT {
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.closedAt").isNotEmpty());
         shop.openSession(register, "0");
+    }
+
+    @RepeatedTest(3)
+    void oneScanSentManyTimesAtOnceCountsTheArticleOnce() throws Exception {
+        shop.openSession(register, "0");
+        String sale = JsonPath.read(mockMvc.perform(post("/api/sales").with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"registerId\": \"%s\"}".formatted(register)))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        String sameScan = scanOf(SHIRT);
+
+        List<Integer> statuses = together(caller -> () -> mockMvc.perform(
+                        post("/api/sales/{id}/lines", sale).with(role("CASHIER"))
+                                .contentType(MediaType.APPLICATION_JSON).content(sameScan))
+                .andReturn().getResponse().getStatus());
+
+        assertThat(statuses).contains(200).containsOnly(200, 409);
+        mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
+                .andExpect(jsonPath("$.lines.length()").value(1))
+                .andExpect(jsonPath("$.lines[0].quantity").value(1))
+                .andExpect(jsonPath("$.total").value(1500.00));
+    }
+
+    private static String scanOf(String code) {
+        return "{\"requestId\": \"%s\", \"scan\": \"%s\"}".formatted(UUID.randomUUID(), code);
     }
 
     private static String barcodeOf(int article) {

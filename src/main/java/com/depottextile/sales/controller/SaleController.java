@@ -43,7 +43,9 @@ public class SaleController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Start a sale on a register; the sale belongs to the store of that register")
+    @Operation(summary = "Start a sale on a register; the sale belongs to the store of that register",
+            description = "Sent again before an article is in the sale, it answers with the same sale: a "
+                    + "lost answer or a second click never leaves an empty sale behind.")
     public SaleResponse open(@Valid @RequestBody OpenSaleRequest request) {
         return service.open(request);
     }
@@ -65,7 +67,8 @@ public class SaleController {
     @Operation(summary = "Add a scanned article to the sale",
             description = "The scanned text is a QR identifier, a barcode or a SKU. The price is read from "
                     + "the catalog. Scanning an article already in the sale increases its quantity. An article "
-                    + "without enough stock in the store is refused.")
+                    + "without enough stock in the store is refused. requestId is a UUID chosen by the "
+                    + "caller: the same scan sent again answers with the sale and adds nothing more.")
     public SaleResponse addLine(@PathVariable UUID id, @Valid @RequestBody LineRequest request) {
         return service.addLine(id, request);
     }

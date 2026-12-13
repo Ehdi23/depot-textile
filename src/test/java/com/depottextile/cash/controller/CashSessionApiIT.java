@@ -413,7 +413,8 @@ class CashSessionApiIT {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(), "$.id");
         mockMvc.perform(post("/api/sales/{id}/lines", sale).with(role("CASHIER"))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"scan\": \"%s\"}".formatted(SHIRT)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestId\": \"%s\", \"scan\": \"%s\"}".formatted(UUID.randomUUID(), SHIRT)))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/sales/{id}/payment", sale).with(role("CASHIER"))
                         .contentType(MediaType.APPLICATION_JSON)

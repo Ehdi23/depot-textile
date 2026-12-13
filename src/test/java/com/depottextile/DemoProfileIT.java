@@ -83,7 +83,9 @@ class DemoProfileIT {
                 .andReturn().getResponse().getContentAsString(), "$.id");
 
         mockMvc.perform(post("/api/sales/{id}/lines", sale).header("Authorization", bearer)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"scan\": \"6130000000017\"}"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestId\": \"%s\", \"scan\": \"6130000000017\"}"
+                                .formatted(UUID.randomUUID())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lines[0].productName").value("T-shirt coton"))
                 .andExpect(jsonPath("$.total").value(1500.00));
