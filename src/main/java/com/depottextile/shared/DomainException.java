@@ -21,4 +21,8 @@ public abstract class DomainException extends RuntimeException {
     public Object[] getArguments() {
         return arguments.clone();
     }
+
+    public boolean isTracedAtItsSource() {
+        return false;
+    }
 }

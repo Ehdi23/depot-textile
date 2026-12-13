@@ -8,4 +8,9 @@ public class InvalidCredentialsException extends DomainException {
     public InvalidCredentialsException() {
         super(HttpStatus.UNAUTHORIZED, "identity.login.invalid");
     }
+
+    @Override
+    public boolean isTracedAtItsSource() {
+        return true;
+    }
 }

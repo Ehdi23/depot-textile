@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.depottextile.catalog.service.CategoryService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +23,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -35,6 +37,9 @@ class UnexpectedErrorIT {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @MockitoBean
     private CategoryService categories;
@@ -52,6 +57,17 @@ class UnexpectedErrorIT {
                 .andExpect(content().string(not(containsString("IllegalStateException"))));
 
         assertThat(log.getOut()).contains("IllegalStateException: table CATEGORY is on fire");
+        assertThat(jdbc.queryForList("select action, new_value, reason from audit_entry where action = ?",
+                "ACTION_FAILED")).singleElement().satisfies(line -> {
+                    assertThat(line.get("NEW_VALUE")).isEqualTo("500 GET /api/categories");
+                    assertThat(line.get("REASON")).isEqualTo("error.unexpected");
+                });
+        assertThat(jdbc.queryForList("select * from audit_entry").toString()).doesNotContain("fire");
+    }
+
+    @AfterEach
+    void leaveTheSharedDatabaseAsItWas() {
+        jdbc.update("delete from audit_entry");
     }
 
     @Test

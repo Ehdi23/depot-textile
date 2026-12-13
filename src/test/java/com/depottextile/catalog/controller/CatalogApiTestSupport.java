@@ -1,8 +1,7 @@
 package com.depottextile.catalog.controller;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import com.depottextile.testsupport.ShopFixture;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 final class CatalogApiTestSupport {
@@ -11,10 +10,10 @@ final class CatalogApiTestSupport {
     }
 
     static RequestPostProcessor manager() {
-        return jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER"));
+        return ShopFixture.role("MANAGER");
     }
 
     static RequestPostProcessor cashier() {
-        return jwt().authorities(new SimpleGrantedAuthority("ROLE_CASHIER"));
+        return ShopFixture.role("CASHIER");
     }
 }

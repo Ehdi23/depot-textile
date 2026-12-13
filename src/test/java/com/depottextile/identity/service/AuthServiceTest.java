@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -46,12 +47,15 @@ class AuthServiceTest {
     @Mock
     private CurrentUser currentUser;
 
+    @Mock
+    private ApplicationEventPublisher events;
+
     private AuthService service;
 
     @BeforeEach
     void createService() {
         Clock clock = Clock.fixed(Instant.parse("2026-01-10T09:00:00Z"), ZoneOffset.UTC);
-        service = new AuthService(users, installations, passwordEncoder, tokens, mapper, currentUser, clock);
+        service = new AuthService(users, installations, passwordEncoder, tokens, mapper, currentUser, events, clock);
     }
 
     @Test

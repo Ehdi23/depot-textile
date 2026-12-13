@@ -1,12 +1,16 @@
 package com.depottextile.cash.service;
 
 import com.depottextile.cash.CashDesk;
+import com.depottextile.cash.CashMovementRecorded;
+import com.depottextile.cash.CashSessionClosed;
+import com.depottextile.cash.CashSessionOpened;
 import com.depottextile.cash.dto.CashMovementRequest;
 import com.depottextile.cash.dto.CashMovementResponse;
 import com.depottextile.cash.dto.CashSessionResponse;
 import com.depottextile.cash.dto.CloseSessionRequest;
 import com.depottextile.cash.dto.OpenSessionRequest;
 import com.depottextile.cash.entity.CashMovement;
+import com.depottextile.cash.entity.CashMovementType;
 import com.depottextile.cash.entity.CashSession;
 import com.depottextile.cash.mapper.CashMapper;
 import com.depottextile.cash.repository.CashMovementRepository;
@@ -22,6 +26,7 @@ import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.Page;
@@ -43,6 +48,7 @@ public class CashSessionService implements CashDesk {
     private final CashMapper mapper;
     private final StoreDirectory stores;
     private final CurrentUser currentUser;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @Transactional
@@ -57,8 +63,15 @@ public class CashSessionService implements CashDesk {
         }
         CashSession session = new CashSession(register.id(), register.store().id(), request.openingFloat(),
                 currentUser.id(), clock.instant());
+        return mapper.toResponse(saved(session));
+    }
+
+    private CashSession saved(CashSession session) {
         try {
-            return mapper.toResponse(sessions.saveAndFlush(session));
+            CashSession saved = sessions.saveAndFlush(session);
+            events.publishEvent(new CashSessionOpened(saved.getId(), saved.getStoreId(), saved.getOpeningFloat(),
+                    saved.getOpenedBy()));
+            return saved;
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException anotherCallWon) {
             throw new ConflictException(ALREADY_OPEN);
         }
@@ -88,8 +101,12 @@ public class CashSessionService implements CashDesk {
             return mapper.toResponse(sameSession(alreadyRecorded.get(), id));
         }
         session.recordMovement(request.type(), request.amount());
-        return mapper.toResponse(movements.save(new CashMovement(session.getId(), request.requestId(),
-                request.type(), request.amount(), request.reason(), currentUser.id(), clock.instant())));
+        CashMovement movement = movements.save(new CashMovement(session.getId(), request.requestId(),
+                request.type(), request.amount(), request.reason(), currentUser.id(), clock.instant()));
+        events.publishEvent(new CashMovementRecorded(session.getId(), session.getStoreId(),
+                movement.getType() == CashMovementType.CASH_OUT, movement.getAmount(), movement.getReason(),
+                movement.getUserId()));
+        return mapper.toResponse(movement);
     }
 
     public Page<CashMovementResponse> movements(UUID id, Pageable pageable) {
@@ -103,6 +120,8 @@ public class CashSessionService implements CashDesk {
     public CashSessionResponse close(UUID id, CloseSessionRequest request) {
         CashSession session = locked(id);
         session.close(request.countedCash(), currentUser.id(), clock.instant());
+        events.publishEvent(new CashSessionClosed(session.getId(), session.getStoreId(), session.getExpectedCash(),
+                session.getCountedCash(), session.getClosedBy()));
         return mapper.toResponse(sessions.saveAndFlush(session));
     }
 

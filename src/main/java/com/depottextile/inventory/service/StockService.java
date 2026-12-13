@@ -4,6 +4,7 @@ import com.depottextile.catalog.VariantCatalog;
 import com.depottextile.identity.CurrentUser;
 import com.depottextile.inventory.InsufficientStockException;
 import com.depottextile.inventory.StockChange;
+import com.depottextile.inventory.StockCorrected;
 import com.depottextile.inventory.StockLedger;
 import com.depottextile.inventory.StockMovementType;
 import com.depottextile.inventory.dto.StockCorrectionRequest;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -40,6 +42,7 @@ public class StockService implements StockLedger {
     private final VariantCatalog catalog;
     private final StoreDirectory stores;
     private final CurrentUser currentUser;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @Override
@@ -66,6 +69,9 @@ public class StockService implements StockLedger {
         if (difference != 0) {
             applyTo(level, new StockChange(request.variantId(), request.storeId(), difference,
                     StockMovementType.CORRECTION, currentUser.id(), null, null, request.reason()));
+            events.publishEvent(new StockCorrected(request.variantId(), request.storeId(),
+                    request.countedQuantity() - difference, request.countedQuantity(), currentUser.id(),
+                    request.reason()));
         }
         return mapper.toResponse(level);
     }

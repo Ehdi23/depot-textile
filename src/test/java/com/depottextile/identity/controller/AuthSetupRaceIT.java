@@ -50,6 +50,7 @@ class AuthSetupRaceIT {
     void leaveTheSharedDatabaseEmpty() {
         jdbc.update("delete from app_user");
         jdbc.update("delete from installation");
+        jdbc.update("delete from audit_entry");
     }
 
     @RepeatedTest(3)
