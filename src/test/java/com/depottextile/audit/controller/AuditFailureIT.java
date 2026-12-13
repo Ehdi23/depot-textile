@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -57,7 +58,7 @@ class AuditFailureIT {
         jdbc.update("insert into app_user (id, version, username, display_name, password_hash, role, active, "
                 + "failed_logins, created_at) values (?, 0, 'fail.user', 'Fail', '{noop}x', 'CASHIER', true, 0, "
                 + "current_timestamp)", user);
-        when(entries.save(any())).thenThrow(new IllegalStateException("the journal cannot be written"));
+        when(entries.save(any())).thenThrow(new DataAccessResourceFailureException("the journal cannot be written"));
     }
 
     @AfterEach

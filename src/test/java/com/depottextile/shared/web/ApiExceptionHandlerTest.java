@@ -14,7 +14,7 @@ import org.springframework.web.context.request.ServletWebRequest;
 
 class ApiExceptionHandlerTest {
 
-    private final ApiExceptionHandler handler = new ApiExceptionHandler();
+    private final ApiExceptionHandler handler = new ApiExceptionHandler(event -> { });
 
     @Test
     void valueThatDoesNotFitAPropertyNamesThePropertyAndTheValue() {

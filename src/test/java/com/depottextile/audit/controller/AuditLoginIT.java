@@ -64,6 +64,7 @@ class AuditLoginIT {
 
     @BeforeEach
     void createAccount() throws Exception {
+        jdbc.update("delete from audit_entry");
         String body = "{\"username\": \"%s\", \"displayName\": \"Karim\", \"role\": \"CASHIER\", "
                 .formatted(USERNAME) + "\"password\": \"%s\", \"pin\": \"%s\"}".formatted(password, pin);
         user = UUID.fromString(JsonPath.read(mockMvc.perform(post("/api/users").with(role("ADMIN"))
@@ -151,6 +152,8 @@ class AuditLoginIT {
                     .isEqualTo(lockedUntil.truncatedTo(ChronoUnit.MILLIS));
         });
         assertThat(entries("LOGIN_FAILED")).hasSize(7);
+        assertThat(entries("ACTION_REFUSED")).isEmpty();
+        assertThat(entries("AUTHENTICATION_REFUSED")).isEmpty();
         assertThat(entries("LOGIN_FAILED")).extracting(entry -> entry.get("NEW_VALUE"))
                 .endsWith("PASSWORD", "PIN");
         assertThat(everyTextOfTheJournal()).doesNotContain(password).doesNotContain("faux-");

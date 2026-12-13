@@ -201,8 +201,6 @@ class AuditJournalApiIT {
         shop.stock(variant, otherStore, 7);
         shop.openSession(register, "100.00");
 
-        mockMvc.perform(get("/api/audit-entries")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/audit-entries").with(role("CASHIER"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/audit-entries").with(role("MANAGER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(3))
@@ -236,6 +234,12 @@ class AuditJournalApiIT {
                 .andExpect(jsonPath("$.content.length()").value(1));
         mockMvc.perform(get("/api/audit-entries").param("action", "NOT_AN_ACTION").with(role("MANAGER")))
                 .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/audit-entries")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/audit-entries").with(role("CASHIER"))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/audit-entries").param("action", "ACCESS_DENIED").with(role("MANAGER")))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].userId").value(ACTOR))
+                .andExpect(jsonPath("$.content[0].newValue").value("403 GET /api/audit-entries"));
     }
 
     @Test
