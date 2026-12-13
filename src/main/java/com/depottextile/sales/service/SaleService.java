@@ -21,9 +21,11 @@ import com.depottextile.sales.dto.SaleResponse;
 import com.depottextile.sales.entity.Sale;
 import com.depottextile.sales.entity.SaleCompletion;
 import com.depottextile.sales.entity.SaleLine;
+import com.depottextile.sales.entity.SaleScan;
 import com.depottextile.sales.entity.SaleStatus;
 import com.depottextile.sales.mapper.SaleMapper;
 import com.depottextile.sales.repository.SaleRepository;
+import com.depottextile.sales.repository.SaleScanRepository;
 import com.depottextile.shared.ConflictException;
 import com.depottextile.shared.InvalidReferenceException;
 import com.depottextile.shared.NotFoundException;
@@ -32,6 +34,7 @@ import com.depottextile.store.StoreDirectory;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -50,6 +53,7 @@ public class SaleService {
     private static final String STOCK_DOCUMENT_TYPE = "SALE";
 
     private final SaleRepository sales;
+    private final SaleScanRepository scans;
     private final SaleMapper mapper;
     private final VariantCatalog catalog;
     private final StoreDirectory stores;
@@ -67,8 +71,11 @@ public class SaleService {
             throw new ConflictException("sales.register.inactive");
         }
         cash.requireOpenSession(register.id());
-        Sale sale = new Sale(register.id(), register.store().id(), currentUser.id(), clock.instant());
-        return response(sales.saveAndFlush(sale));
+        UUID cashierId = currentUser.id();
+        Sale sale = sales.findEmptyOpenSales(register.id(), cashierId).stream().findFirst()
+                .orElseGet(() -> sales.saveAndFlush(
+                        new Sale(register.id(), register.store().id(), cashierId, clock.instant())));
+        return response(sale);
     }
 
     @Transactional(readOnly = true)
@@ -84,6 +91,10 @@ public class SaleService {
     public SaleResponse addLine(UUID id, LineRequest request) {
         Sale sale = find(id);
         sale.requireOpen();
+        Optional<SaleScan> alreadyAdded = scans.findById(request.requestId());
+        if (alreadyAdded.isPresent()) {
+            return response(sameSale(alreadyAdded.get(), sale));
+        }
         SellableVariant variant = catalog.findByScan(request.scan())
                 .orElseThrow(() -> new NotFoundException("sales.article.unknown"));
         if (!variant.active()) {
@@ -91,6 +102,7 @@ public class SaleService {
         }
         refuseWhenStockIsShort(sale, variant.id(), sale.quantityOf(variant.id()) + request.quantity());
         sale.addLine(variant, request.quantity());
+        scans.save(new SaleScan(request.requestId(), sale.getId(), clock.instant()));
         return response(sales.saveAndFlush(sale));
     }
 
@@ -151,6 +163,13 @@ public class SaleService {
         }
         RegisterInfo register = stores.findRegister(sale.getRegisterId()).orElseThrow();
         return mapper.toReceipt(sale, register, users.displayNameOf(sale.getCashierId()).orElse(null));
+    }
+
+    private static Sale sameSale(SaleScan scan, Sale sale) {
+        if (!scan.getSaleId().equals(sale.getId())) {
+            throw new ConflictException("sales.scan.request-reused");
+        }
+        return sale;
     }
 
     private void takeFromStock(Sale sale, UUID cashierId) {

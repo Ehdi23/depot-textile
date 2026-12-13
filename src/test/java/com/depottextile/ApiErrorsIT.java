@@ -144,7 +144,9 @@ class ApiErrorsIT {
         "/api/stock/corrections|{\"variantId\": \"60000000-0000-0000-0000-000000000001\", "
                 + "\"storeId\": \"10000000-0000-0000-0000-000000000001\", \"countedQuantity\": 1.9, "
                 + "\"reason\": \"Inventaire\"}",
-        "/api/sales/10000000-0000-0000-0000-000000000001/lines|{\"scan\": \"6130000000017\", \"quantity\": 1.5}",
+        "/api/sales/10000000-0000-0000-0000-000000000001/lines|"
+                + "{\"requestId\": \"70000000-0000-0000-0000-000000000001\", "
+                + "\"scan\": \"6130000000017\", \"quantity\": 1.5}",
         "/api/products|{\"name\": \"T-shirt\", \"purchasePrice\": 800, \"salePrice\": 1500, "
                 + "\"alertThreshold\": 2.5}"})
     void aQuantityWithDecimalsIsRefusedNotTruncated(String path, String body) throws Exception {

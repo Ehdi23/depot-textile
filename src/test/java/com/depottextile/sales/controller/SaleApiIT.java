@@ -2,6 +2,7 @@ package com.depottextile.sales.controller;
 
 import static com.depottextile.testsupport.ShopFixture.role;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -62,6 +64,87 @@ class SaleApiIT {
         shop.stock(shirt, store, 5);
         shop.stock(dress, store, 1);
         session = shop.openSession(register, "5000.00");
+    }
+
+    @Test
+    void aScanSentAgainWithTheSameRequestIdCountsTheArticleOnce() throws Exception {
+        UUID sale = openSale(register);
+        UUID requestId = UUID.randomUUID();
+
+        scanAgain(sale, requestId, SHIRT_BARCODE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[0].quantity").value(1));
+        scanAgain(sale, requestId, SHIRT_BARCODE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines.length()").value(1))
+                .andExpect(jsonPath("$.lines[0].quantity").value(1))
+                .andExpect(jsonPath("$.total").value(1500.00));
+        scan(sale, SHIRT_BARCODE).andExpect(jsonPath("$.lines[0].quantity").value(2));
+
+        mockMvc.perform(post("/api/sales/{id}/lines", sale).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scan\": \"%s\"}".formatted(SHIRT_BARCODE)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
+                .andExpect(jsonPath("$.lines[0].quantity").value(2));
+    }
+
+    @Test
+    void aRequestIdThatServedOnAnotherSaleIsRefusedAndAddsNothing() throws Exception {
+        UUID first = openSale(register);
+        UUID requestId = UUID.randomUUID();
+        scanAgain(first, requestId, SHIRT_BARCODE).andExpect(status().isOk());
+        pay(first, "1500.00", "0").andExpect(status().isOk());
+        UUID second = openSale(register);
+
+        scanAgain(second, requestId, SHIRT_BARCODE).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette demande a déjà servi pour une autre vente."));
+
+        mockMvc.perform(get("/api/sales/{id}", second).with(role("CASHIER")))
+                .andExpect(jsonPath("$.lines.length()").value(0));
+    }
+
+    @Test
+    void aRefusedScanCanBeSentAgainWithTheSameRequestId() throws Exception {
+        UUID sale = openSale(register);
+        UUID requestId = UUID.randomUUID();
+        scanAgain(sale, requestId, "inconnu").andExpect(status().isNotFound());
+
+        scanAgain(sale, requestId, SHIRT_BARCODE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[0].quantity").value(1));
+    }
+
+    @Test
+    void startingASaleTwiceGivesTheSameEmptySaleUntilAnArticleIsInIt() throws Exception {
+        UUID first = openSale(register);
+
+        assertThat(openSale(register)).isEqualTo(first);
+        scan(first, SHIRT_BARCODE).andExpect(status().isOk());
+        UUID second = openSale(register);
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(openSale(register)).isEqualTo(second);
+        mockMvc.perform(get("/api/sales/{id}", first).with(role("CASHIER")))
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.lines.length()").value(1));
+    }
+
+    @Test
+    void anEmptySaleIsNotSharedWithAnotherRegisterOrAnotherCashierAndNotReusedOnceClosed() throws Exception {
+        UUID otherRegister = shop.register(store, "C2");
+        shop.openSession(otherRegister, "0");
+        UUID mine = openSale(register);
+
+        assertThat(openSale(otherRegister)).isNotEqualTo(mine);
+        String ofAnotherCashier = mockMvc.perform(post("/api/sales")
+                        .with(jwt().jwt(token -> token.subject(UUID.randomUUID().toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CASHIER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"registerId\": \"%s\"}".formatted(register)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<String>read(ofAnotherCashier, "$.id")).isNotEqualTo(mine.toString());
+
+        mockMvc.perform(delete("/api/sales/{id}", mine).with(role("CASHIER"))).andExpect(status().isOk());
+        assertThat(openSale(register)).isNotEqualTo(mine);
     }
 
     @Test
@@ -479,7 +562,16 @@ class SaleApiIT {
 
     private ResultActions scan(UUID sale, String code) throws Exception {
         return mockMvc.perform(post("/api/sales/{id}/lines", sale).with(role("CASHIER"))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"scan\": \"%s\"}".formatted(code)));
+                .contentType(MediaType.APPLICATION_JSON).content(scanOf(UUID.randomUUID(), code)));
+    }
+
+    private ResultActions scanAgain(UUID sale, UUID requestId, String code) throws Exception {
+        return mockMvc.perform(post("/api/sales/{id}/lines", sale).with(role("CASHIER"))
+                .contentType(MediaType.APPLICATION_JSON).content(scanOf(requestId, code)));
+    }
+
+    private static String scanOf(UUID requestId, String code) {
+        return "{\"requestId\": \"%s\", \"scan\": \"%s\"}".formatted(requestId, code);
     }
 
     private ResultActions pay(UUID sale, String cash, String card) throws Exception {
