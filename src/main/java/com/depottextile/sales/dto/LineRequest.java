@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
-@Schema(example = "{\"requestId\": \"7b0e6a52-5c5e-4a57-9d0c-3f1f1c2a9e12\", \"scan\": \"6130000000017\", "
+@Schema(example = "{\"requestId\": \"7b0e6a52-5c5e-4a57-9d0c-3f1f1c2a9e12\", \"scan\": \"6130000000015\", "
         + "\"quantity\": 1}")
 public record LineRequest(
         @NotNull UUID requestId, @NotBlank @Size(max = 100) String scan, @Positive Integer quantity) {
