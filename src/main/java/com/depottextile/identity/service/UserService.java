@@ -56,8 +56,11 @@ public class UserService {
 
     @Transactional
     public UserResponse update(UUID id, UserUpdateRequest request) {
-        AppUser user = find(id);
         boolean staysAdministrator = request.active() && request.role() == Role.ADMIN;
+        if (!staysAdministrator) {
+            users.lockByRole(Role.ADMIN);
+        }
+        AppUser user = find(id);
         if (user.isActiveAdministrator() && !staysAdministrator && users.countByRoleAndActiveTrue(Role.ADMIN) <= 1) {
             throw new ConflictException("identity.user.last-administrator");
         }

@@ -2,7 +2,10 @@ package com.depottextile.identity.config;
 
 import com.depottextile.identity.Role;
 import com.depottextile.identity.service.SigningKeyStore;
+import com.depottextile.identity.service.TokenAccounts;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import java.util.Arrays;
+import java.util.List;
 import javax.crypto.SecretKey;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -19,9 +22,12 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * Stateless API: every request needs a token signed by this installation, except the public
@@ -50,8 +56,8 @@ public class SecurityConfig {
     };
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityProblemHandler problems)
-            throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http, SecurityProblemHandler problems, TokenAccounts accounts) throws Exception {
         http
                 .csrf(csrf -> csrf.ignoringRequestMatchers(ENDPOINTS_CALLED_WITHOUT_TOKEN))
                 .authorizeHttpRequests(requests -> requests
@@ -59,7 +65,8 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
                         .authenticationEntryPoint(problems)
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+                        .bearerTokenResolver(tokenWhereOneIsNeeded())
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(accounts)))
                 .exceptionHandling(refusals -> refusals.accessDeniedHandler(problems))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS));
@@ -97,12 +104,11 @@ public class SecurityConfig {
                 .build();
     }
 
-    private static JwtAuthenticationConverter jwtAuthenticationConverter() {
-        JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
-        authorities.setAuthoritiesClaimName(Role.CLAIM);
-        authorities.setAuthorityPrefix("ROLE_");
-        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(authorities);
-        return converter;
+    private static BearerTokenResolver tokenWhereOneIsNeeded() {
+        BearerTokenResolver header = new DefaultBearerTokenResolver();
+        List<RequestMatcher> open = Arrays.stream(PUBLIC_ENDPOINTS)
+                .<RequestMatcher>map(PathPatternRequestMatcher.withDefaults()::matcher).toList();
+        RequestMatcher needsNoToken = new OrRequestMatcher(open);
+        return request -> needsNoToken.matches(request) ? null : header.resolve(request);
     }
 }

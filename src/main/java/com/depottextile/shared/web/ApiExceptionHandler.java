@@ -3,6 +3,7 @@ package com.depottextile.shared.web;
 import static org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST;
 
 import com.depottextile.shared.DomainException;
+import com.depottextile.shared.RefusedCallerException;
 import com.depottextile.shared.RequestRefused;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -46,6 +47,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);
     private static final String REASON = ApiExceptionHandler.class.getName() + ".reason";
+    private static final String CALLER = ApiExceptionHandler.class.getName() + ".caller";
     private static final String TRACED = ApiExceptionHandler.class.getName() + ".traced";
 
     private final ApplicationEventPublisher events;
@@ -99,6 +101,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     ProblemDetail handleMissingAuthentication(Locale locale) {
         return problem(HttpStatus.UNAUTHORIZED, message("error.authentication.required", locale));
+    }
+
+    @ExceptionHandler(RefusedCallerException.class)
+    ProblemDetail handleRefusedCaller(RefusedCallerException exception, WebRequest request, Locale locale) {
+        request.setAttribute(CALLER, exception.getCallerName(), SCOPE_REQUEST);
+        return problem(HttpStatus.UNAUTHORIZED, message(exception.getMessageKey(), locale));
     }
 
     @ExceptionHandler(AccessDeniedException.class)
@@ -181,13 +189,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         try {
             events.publishEvent(new RequestRefused(status.value(), current.getRequest().getMethod(),
                     current.getRequest().getRequestURI(), (String) current.getAttribute(REASON, SCOPE_REQUEST),
-                    callerName()));
+                    callerName(current)));
         } catch (DataAccessException | TransactionException journalIsDown) {
             LOG.error("A refused request could not be traced", journalIsDown);
         }
     }
 
-    private static String callerName() {
+    private static String callerName(RequestAttributes current) {
+        if (current.getAttribute(CALLER, SCOPE_REQUEST) instanceof String refusedCaller) {
+            return refusedCaller;
+        }
         Authentication caller = SecurityContextHolder.getContext().getAuthentication();
         return caller == null ? null : caller.getName();
     }
