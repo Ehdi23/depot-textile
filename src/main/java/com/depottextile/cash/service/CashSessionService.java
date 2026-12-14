@@ -4,6 +4,7 @@ import com.depottextile.cash.CashDesk;
 import com.depottextile.cash.CashMovementRecorded;
 import com.depottextile.cash.CashSessionClosed;
 import com.depottextile.cash.CashSessionOpened;
+import com.depottextile.cash.ClosingCheck;
 import com.depottextile.cash.dto.CashMovementRequest;
 import com.depottextile.cash.dto.CashMovementResponse;
 import com.depottextile.cash.dto.CashSessionResponse;
@@ -23,6 +24,7 @@ import com.depottextile.store.RegisterInfo;
 import com.depottextile.store.StoreDirectory;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +52,7 @@ public class CashSessionService implements CashDesk {
     private final CurrentUser currentUser;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final List<ClosingCheck> closingChecks;
 
     @Transactional
     public CashSessionResponse open(OpenSessionRequest request) {
@@ -119,6 +122,8 @@ public class CashSessionService implements CashDesk {
     @Transactional
     public CashSessionResponse close(UUID id, CloseSessionRequest request) {
         CashSession session = locked(id);
+        session.requireOpen();
+        closingChecks.forEach(check -> check.beforeClosing(session.getRegisterId()));
         session.close(request.countedCash(), currentUser.id(), clock.instant());
         events.publishEvent(new CashSessionClosed(session.getId(), session.getStoreId(), session.getExpectedCash(),
                 session.getCountedCash(), session.getClosedBy()));
@@ -135,9 +140,19 @@ public class CashSessionService implements CashDesk {
     @Override
     @Transactional
     public UUID recordSale(UUID registerId, BigDecimal cashKeptInDrawer, BigDecimal cardAmount) {
-        CashSession session = sessions.lockOpenOf(registerId).orElseThrow(() -> new ConflictException(NONE_OPEN));
+        CashSession session = lockedOpenOf(registerId);
         session.recordSale(cashKeptInDrawer, cardAmount);
         return session.getId();
+    }
+
+    @Override
+    @Transactional
+    public void lockOpenSession(UUID registerId) {
+        lockedOpenOf(registerId);
+    }
+
+    private CashSession lockedOpenOf(UUID registerId) {
+        return sessions.lockOpenOf(registerId).orElseThrow(() -> new ConflictException(NONE_OPEN));
     }
 
     private static CashMovement sameSession(CashMovement movement, UUID sessionId) {

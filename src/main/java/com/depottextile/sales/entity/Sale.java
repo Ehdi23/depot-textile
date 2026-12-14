@@ -137,9 +137,12 @@ public class Sale {
         holdLabel = label;
     }
 
-    public void resume() {
+    public void resumeOn(UUID onRegisterId) {
         if (status != SaleStatus.HELD) {
             throw new ConflictException("sales.sale.not-held");
+        }
+        if (!registerId.equals(onRegisterId)) {
+            throw new ConflictException("sales.sale.held-elsewhere");
         }
         status = SaleStatus.OPEN;
         holdLabel = null;

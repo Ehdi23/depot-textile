@@ -7,5 +7,7 @@ public interface CashDesk {
 
     void requireOpenSession(UUID registerId);
 
+    void lockOpenSession(UUID registerId);
+
     UUID recordSale(UUID registerId, BigDecimal cashKeptInDrawer, BigDecimal cardAmount);
 }

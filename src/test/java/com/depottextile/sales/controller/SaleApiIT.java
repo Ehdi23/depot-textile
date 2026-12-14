@@ -287,8 +287,7 @@ class SaleApiIT {
         scan(second, "DRESS-M").andExpect(status().isOk());
         pay(second, "2500.00", "0").andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/sales/{id}/resume", first).with(role("CASHIER")))
-                .andExpect(status().isOk())
+        resume(first, register).andExpect(status().isOk())
                 .andExpect(jsonPath("$.lines[0].insufficientStock").value(true));
         pay(first, "2500.00", "0").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Stock insuffisant : 0 disponible(s) dans cette boutique."));
@@ -344,14 +343,123 @@ class SaleApiIT {
                 .andExpect(jsonPath("$.content[0].holdLabel").value("Cliente robe"))
                 .andExpect(jsonPath("$.content[0].total").value(1500.00));
 
-        mockMvc.perform(post("/api/sales/{id}/resume", sale).with(role("CASHIER")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("OPEN"));
-        mockMvc.perform(post("/api/sales/{id}/resume", sale).with(role("CASHIER")))
-                .andExpect(status().isConflict())
+        resume(sale, register).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.holdLabel").doesNotExist());
+        resume(sale, register).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Cette vente n'est pas en attente."));
         pay(sale, "1500.00", "0").andExpect(status().isOk());
         expectStock(shirt, 4);
+    }
+
+    @Test
+    void aSaleHeldTwiceKeepsItsFirstLabel() throws Exception {
+        UUID sale = openSale(register);
+        scan(sale, SHIRT_BARCODE);
+        hold(sale, "Cliente robe").andExpect(status().isOk());
+
+        hold(sale, "Autre nom").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette vente n'est plus en cours."));
+
+        mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
+                .andExpect(jsonPath("$.status").value("HELD"))
+                .andExpect(jsonPath("$.holdLabel").value("Cliente robe"));
+    }
+
+    @Test
+    void aHeldSaleIsListedAndResumedOnlyOnTheRegisterThatHeldIt() throws Exception {
+        UUID otherRegister = shop.register(store, "C2");
+        shop.openSession(otherRegister, "0");
+        UUID sale = openSale(register);
+        scan(sale, SHIRT_BARCODE);
+        hold(sale, "Cliente robe").andExpect(status().isOk());
+
+        resume(sale, otherRegister).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette vente est en attente sur une autre caisse."));
+        mockMvc.perform(post("/api/sales/{id}/resume", sale).with(role("CASHIER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/sales/{id}/resume", sale).with(role("CASHIER")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/sales/held").param("storeId", shop.store("ALG2").toString())
+                        .param("registerId", register.toString()).with(role("CASHIER")))
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+
+        mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
+                .andExpect(jsonPath("$.status").value("HELD"));
+        heldOn(otherRegister).andExpect(jsonPath("$.page.totalElements").value(0));
+        heldOn(register).andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(sale.toString()));
+        resume(sale, register).andExpect(status().isOk());
+        heldOn(register).andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test
+    void heldSalesAreListedOldestFirstWhateverSortIsAsked() throws Exception {
+        UUID first = openSale(register);
+        scan(first, "DRESS-M");
+        hold(first, "Robe").andExpect(status().isOk());
+        UUID second = openSale(register);
+        scan(second, SHIRT_BARCODE);
+        hold(second, "Chemise").andExpect(status().isOk());
+
+        for (String sort : List.of("total,asc", "lines", "total,ignorecase", "inconnu")) {
+            heldOn(register, sort).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[0].id").value(first.toString()))
+                    .andExpect(jsonPath("$.content[1].id").value(second.toString()));
+            mockMvc.perform(get("/api/sales/held").param("storeId", store.toString()).param("sort", sort)
+                            .with(role("CASHIER")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[0].id").value(first.toString()));
+        }
+        mockMvc.perform(get("/api/sales/held").param("storeId", store.toString()).param("registerId",
+                        register.toString()).param("size", "1").param("page", "1").with(role("CASHIER")))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(second.toString()));
+    }
+
+    @Test
+    void closingAgainASessionAlreadyClosedSaysSoEvenWhenTheRegisterHoldsASaleSince() throws Exception {
+        UUID sale = openSale(register);
+        scan(sale, SHIRT_BARCODE);
+        close(session).andExpect(status().isOk());
+        shop.openSession(register, "0");
+        hold(sale, "Lendemain").andExpect(status().isOk());
+
+        close(session).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cette session de caisse est clôturée."));
+    }
+
+    @Test
+    void aRegisterIsNotClosedWhileOneOfItsSalesIsHeld() throws Exception {
+        UUID otherRegister = shop.register(store, "C2");
+        UUID otherSession = shop.openSession(otherRegister, "0");
+        UUID sale = openSale(register);
+        scan(sale, SHIRT_BARCODE);
+        hold(sale, null).andExpect(status().isOk());
+
+        close(session).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Clôture impossible : des ventes sont en attente sur "
+                        + "cette caisse. Reprenez-les pour les payer ou les abandonner."));
+        mockMvc.perform(get("/api/cash-sessions/{id}", session).with(role("CASHIER")))
+                .andExpect(jsonPath("$.status").value("OPEN"));
+        close(otherSession).andExpect(status().isOk());
+
+        mockMvc.perform(delete("/api/sales/{id}", sale).with(role("CASHIER"))).andExpect(status().isOk());
+        close(session).andExpect(status().isOk());
+    }
+
+    @Test
+    void aSaleIsNotHeldOnceItsRegisterIsClosed() throws Exception {
+        UUID sale = openSale(register);
+        scan(sale, SHIRT_BARCODE);
+        close(session).andExpect(status().isOk());
+
+        hold(sale, "Trop tard").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(NO_SESSION));
+
+        mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
+                .andExpect(jsonPath("$.status").value("OPEN"));
     }
 
     @Test
@@ -579,6 +687,31 @@ class SaleApiIT {
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"cashReceived": %s, "cardAmount": %s}
                         """.formatted(cash, card)));
+    }
+
+    private ResultActions hold(UUID sale, String label) throws Exception {
+        String body = label == null ? "{}" : "{\"label\": \"%s\"}".formatted(label);
+        return mockMvc.perform(post("/api/sales/{id}/hold", sale).with(role("CASHIER"))
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions resume(UUID sale, UUID onRegister) throws Exception {
+        return mockMvc.perform(post("/api/sales/{id}/resume", sale).with(role("CASHIER"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"registerId\": \"%s\"}".formatted(onRegister)));
+    }
+
+    private ResultActions heldOn(UUID onRegister) throws Exception {
+        return heldOn(onRegister, "createdAt");
+    }
+
+    private ResultActions heldOn(UUID onRegister, String sort) throws Exception {
+        return mockMvc.perform(get("/api/sales/held").param("storeId", store.toString())
+                .param("registerId", onRegister.toString()).param("sort", sort).with(role("CASHIER")));
+    }
+
+    private ResultActions close(UUID cashSession) throws Exception {
+        return mockMvc.perform(post("/api/cash-sessions/{id}/closing", cashSession).with(role("CASHIER"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"countedCash\": 5000}"));
     }
 
     private UUID productOf(String name) throws Exception {
