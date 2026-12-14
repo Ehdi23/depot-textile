@@ -27,6 +27,16 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
 
     Page<Sale> findByStoreIdAndStatus(UUID storeId, SaleStatus status, Pageable pageable);
 
+    @Query("""
+            select s from Sale s
+            where s.storeId = :storeId and s.registerId = :registerId
+              and s.status = com.depottextile.sales.entity.SaleStatus.HELD
+            """)
+    Page<Sale> findHeldOnRegister(
+            @Param("storeId") UUID storeId, @Param("registerId") UUID registerId, Pageable pageable);
+
+    boolean existsByRegisterIdAndStatus(UUID registerId, SaleStatus status);
+
     @Query(value = "select nextval('sale_number_seq')", nativeQuery = true)
     long nextNumber();
 }

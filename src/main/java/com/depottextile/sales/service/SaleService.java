@@ -17,6 +17,7 @@ import com.depottextile.sales.dto.OpenSaleRequest;
 import com.depottextile.sales.dto.PaymentRequest;
 import com.depottextile.sales.dto.QuantityRequest;
 import com.depottextile.sales.dto.ReceiptResponse;
+import com.depottextile.sales.dto.ResumeRequest;
 import com.depottextile.sales.dto.SaleResponse;
 import com.depottextile.sales.entity.Sale;
 import com.depottextile.sales.entity.SaleCompletion;
@@ -41,7 +42,9 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SaleService {
 
     private static final String STOCK_DOCUMENT_TYPE = "SALE";
+    private static final Sort OLDEST_FIRST = Sort.by("createdAt");
 
     private final SaleRepository sales;
     private final SaleScanRepository scans;
@@ -84,8 +88,12 @@ public class SaleService {
     }
 
     @Transactional(readOnly = true)
-    public Page<HeldSaleResponse> held(UUID storeId, Pageable pageable) {
-        return sales.findByStoreIdAndStatus(storeId, SaleStatus.HELD, pageable).map(mapper::toHeld);
+    public Page<HeldSaleResponse> held(UUID storeId, UUID registerId, Pageable pageable) {
+        Pageable oldestFirst = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), OLDEST_FIRST);
+        Page<Sale> page = registerId == null
+                ? sales.findByStoreIdAndStatus(storeId, SaleStatus.HELD, oldestFirst)
+                : sales.findHeldOnRegister(storeId, registerId, oldestFirst);
+        return page.map(mapper::toHeld);
     }
 
     public SaleResponse addLine(UUID id, LineRequest request) {
@@ -122,13 +130,14 @@ public class SaleService {
 
     public SaleResponse hold(UUID id, HoldRequest request) {
         Sale sale = find(id);
+        cash.lockOpenSession(sale.getRegisterId());
         sale.hold(request == null ? null : request.label());
         return response(sale);
     }
 
-    public SaleResponse resume(UUID id) {
+    public SaleResponse resume(UUID id, ResumeRequest request) {
         Sale sale = find(id);
-        sale.resume();
+        sale.resumeOn(request.registerId());
         return response(sale);
     }
 

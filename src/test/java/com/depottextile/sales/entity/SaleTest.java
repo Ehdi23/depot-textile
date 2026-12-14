@@ -47,6 +47,26 @@ class SaleTest {
     }
 
     @Test
+    void aHeldSaleIsResumedOnItsRegisterAndOnNoOther() {
+        sale.addLine(shirt, 1);
+        sale.hold("plus tard");
+
+        assertThatThrownBy(() -> sale.resumeOn(UUID.randomUUID()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("sales.sale.held-elsewhere");
+        assertThat(sale.getStatus()).isEqualTo(SaleStatus.HELD);
+        assertThat(sale.getHoldLabel()).isEqualTo("plus tard");
+
+        sale.resumeOn(sale.getRegisterId());
+
+        assertThat(sale.getStatus()).isEqualTo(SaleStatus.OPEN);
+        assertThat(sale.getHoldLabel()).isNull();
+        assertThatThrownBy(() -> sale.resumeOn(sale.getRegisterId()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("sales.sale.not-held");
+    }
+
+    @Test
     void completedSaleCanNoLongerChange() {
         sale.addLine(shirt, 1);
         sale.complete(FIRST, new BigDecimal("1500"), BigDecimal.ZERO);

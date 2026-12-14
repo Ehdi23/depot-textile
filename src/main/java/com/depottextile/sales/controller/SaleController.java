@@ -7,6 +7,7 @@ import com.depottextile.sales.dto.OpenSaleRequest;
 import com.depottextile.sales.dto.PaymentRequest;
 import com.depottextile.sales.dto.QuantityRequest;
 import com.depottextile.sales.dto.ReceiptResponse;
+import com.depottextile.sales.dto.ResumeRequest;
 import com.depottextile.sales.dto.SaleResponse;
 import com.depottextile.sales.service.SaleService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,7 +18,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -57,10 +57,12 @@ public class SaleController {
     }
 
     @GetMapping("/held")
-    @Operation(summary = "List the held sales of a store, by page")
+    @Operation(summary = "List the held sales of a store, or of one of its registers, oldest first, by page",
+            description = "The order is fixed: a sort parameter is ignored.")
     public PagedModel<HeldSaleResponse> held(
-            @RequestParam UUID storeId, @ParameterObject @PageableDefault(sort = "createdAt") Pageable pageable) {
-        return new PagedModel<>(service.held(storeId, pageable));
+            @RequestParam UUID storeId, @RequestParam(required = false) UUID registerId,
+            @ParameterObject Pageable pageable) {
+        return new PagedModel<>(service.held(storeId, registerId, pageable));
     }
 
     @PostMapping("/{id}/lines")
@@ -87,15 +89,19 @@ public class SaleController {
     }
 
     @PostMapping("/{id}/hold")
-    @Operation(summary = "Put the sale on hold, with an optional label, to serve another customer")
+    @Operation(summary = "Put the sale on hold, with an optional label, to serve another customer",
+            description = "Refused once the register is closed. A register with a held sale cannot be "
+                    + "closed. Sent again, it is refused with 409 and the first label is kept.")
     public SaleResponse hold(@PathVariable UUID id, @Valid @RequestBody(required = false) HoldRequest request) {
         return service.hold(id, request);
     }
 
     @PostMapping("/{id}/resume")
-    @Operation(summary = "Resume a held sale")
-    public SaleResponse resume(@PathVariable UUID id) {
-        return service.resume(id);
+    @Operation(summary = "Resume a held sale on the register that held it",
+            description = "Another register is refused with 409: the cash would land in the wrong drawer. "
+                    + "Sent again, it is refused with 409 and changes nothing.")
+    public SaleResponse resume(@PathVariable UUID id, @Valid @RequestBody ResumeRequest request) {
+        return service.resume(id, request);
     }
 
     @DeleteMapping("/{id}")

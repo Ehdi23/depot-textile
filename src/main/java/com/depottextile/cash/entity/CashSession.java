@@ -128,7 +128,7 @@ public class CashSession {
         openRegisterId = null;
     }
 
-    private void requireOpen() {
+    public void requireOpen() {
         if (status != CashSessionStatus.OPEN) {
             throw new ConflictException("cash.session.closed");
         }
