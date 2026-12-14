@@ -42,3 +42,20 @@ databaseChangeLog:
               insert into stock_level (id, version, variant_id, store_id, quantity) values ('80000000-0000-0000-0000-000000000006', 0, '60000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000001', 1);
               insert into stock_movement (id, variant_id, store_id, type, quantity, quantity_after, user_id, occurred_at, reason) values ('90000000-0000-0000-0000-000000000006', '60000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000001', 'CORRECTION', 1, 1, '70000000-0000-0000-0000-000000000001', current_timestamp, 'Stock de démonstration');
       rollback: empty
+  - changeSet:
+      id: demo-barcodes-with-a-valid-check-digit
+      author: depot-textile
+      comment: >
+        The first demo barcodes ended with a wrong check digit: typed they worked, printed no scanner
+        read them.
+      changes:
+        - sql:
+            sql: |
+              update product_variant set barcode = '6130000000015' where id = '60000000-0000-0000-0000-000000000001';
+              update product_variant set barcode = '6130000000022' where id = '60000000-0000-0000-0000-000000000002';
+              update product_variant set barcode = '6130000000039' where id = '60000000-0000-0000-0000-000000000003';
+              update product_variant set barcode = '6130000000046' where id = '60000000-0000-0000-0000-000000000004';
+              update product_variant set barcode = '6130000000053' where id = '60000000-0000-0000-0000-000000000005';
+              update product_variant set barcode = '6130000000060' where id = '60000000-0000-0000-0000-000000000006';
+              update product_variant set barcode = '6130000000077' where id = '60000000-0000-0000-0000-000000000007';
+      rollback: empty

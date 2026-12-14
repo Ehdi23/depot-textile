@@ -84,7 +84,7 @@ class DemoProfileIT {
 
         mockMvc.perform(post("/api/sales/{id}/lines", sale).header("Authorization", bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"requestId\": \"%s\", \"scan\": \"6130000000017\"}"
+                        .content("{\"requestId\": \"%s\", \"scan\": \"6130000000015\"}"
                                 .formatted(UUID.randomUUID())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lines[0].productName").value("T-shirt coton"))
@@ -96,6 +96,20 @@ class DemoProfileIT {
         mockMvc.perform(get("/api/stock/variants/{id}", BLACK_SHIRT).header("Authorization", bearer))
                 .andExpect(jsonPath("$.total").value(11))
                 .andExpect(jsonPath("$.stores[0].storeId").value(STORE));
+    }
+
+    @Test
+    void everyDemoBarcodeIsAnEan13ARealScannerAccepts() {
+        assertThat(jdbc.queryForList("select barcode from product_variant", String.class))
+                .hasSize(7)
+                .allSatisfy(barcode -> {
+                    assertThat(barcode).matches("\\d{13}");
+                    int sum = 0;
+                    for (int position = 0; position < barcode.length(); position++) {
+                        sum += (barcode.charAt(position) - '0') * (position % 2 == 0 ? 1 : 3);
+                    }
+                    assertThat(sum % 10).as("check digit of %s", barcode).isZero();
+                });
     }
 
     @Test
