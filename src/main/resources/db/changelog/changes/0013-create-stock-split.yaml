@@ -1,0 +1,50 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0013-create-stock-split
+      author: depot-textile
+      comment: >-
+        Splits of the stock of a variant over other variants of its product, by the request id the
+        caller chose: a split sent again is found here and recorded once.
+      changes:
+        - createTable:
+            tableName: stock_split
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_stock_split, nullable: false}}
+              - column: {name: request_id, type: uuid, constraints: {nullable: false, unique: true, uniqueConstraintName: uq_stock_split_request}}
+              - column:
+                  name: variant_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_stock_split_variant, references: product_variant(id)}
+              - column:
+                  name: store_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_stock_split_store, references: store(id)}
+              - column: {name: remaining, type: int, constraints: {nullable: false}}
+              - column: {name: user_id, type: uuid, constraints: {nullable: false}}
+              - column: {name: occurred_at, type: timestamp with time zone, constraints: {nullable: false}}
+        - createTable:
+            tableName: stock_split_part
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_stock_split_part, nullable: false}}
+              - column:
+                  name: split_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_stock_split_part_split, references: stock_split(id)}
+              - column: {name: line_no, type: int, constraints: {nullable: false}}
+              - column:
+                  name: variant_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_stock_split_part_variant, references: product_variant(id)}
+              - column: {name: size, type: varchar(30)}
+              - column: {name: colour, type: varchar(50)}
+              - column: {name: quantity, type: int, constraints: {nullable: false}}
+              - column: {name: quantity_after, type: int, constraints: {nullable: false}}
+        - addUniqueConstraint:
+            tableName: stock_split_part
+            columnNames: split_id, line_no
+            constraintName: uq_stock_split_part_line
+        - sql:
+            sql: alter table stock_split_part add constraint ck_stock_split_part_quantity check (quantity > 0)
+      rollback:
+        - dropTable: {tableName: stock_split_part}
+        - dropTable: {tableName: stock_split}

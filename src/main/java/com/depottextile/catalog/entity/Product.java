@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -113,7 +114,11 @@ public class Product {
     }
 
     public boolean hasVariant(String size, String colour) {
-        return variants.stream().anyMatch(variant -> variant.isSameCombination(size, colour));
+        return variantWith(size, colour).isPresent();
+    }
+
+    public Optional<ProductVariant> variantWith(String size, String colour) {
+        return variants.stream().filter(variant -> variant.isSameCombination(size, colour)).findFirst();
     }
 
     public boolean hasVariantOtherThan(ProductVariant relabelled, String size, String colour) {

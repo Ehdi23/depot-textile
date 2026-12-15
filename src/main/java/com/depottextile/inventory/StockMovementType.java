@@ -5,5 +5,6 @@ public enum StockMovementType {
     RECEPTION,
     CORRECTION,
     ONLINE_ORDER,
-    TRANSFER
+    TRANSFER,
+    SPLIT
 }
