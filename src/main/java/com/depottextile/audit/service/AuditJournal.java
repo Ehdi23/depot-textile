@@ -13,6 +13,7 @@ import com.depottextile.identity.CurrentUser;
 import com.depottextile.identity.LoginFailed;
 import com.depottextile.identity.LoginSucceeded;
 import com.depottextile.inventory.StockCorrected;
+import com.depottextile.inventory.StockSplitRecorded;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.UUID;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditJournal {
 
     private static final String USER = "USER";
+    private static final String VARIANT = "VARIANT";
     private static final String CASH_SESSION = "CASH_SESSION";
     private static final String PASSWORD = "PASSWORD";
     private static final String PIN = "PIN";
@@ -67,10 +69,18 @@ public class AuditJournal {
 
     @EventListener
     public void on(StockCorrected event) {
-        entries.save(about("VARIANT", event.variantId()).action(AuditAction.STOCK_CORRECTED)
+        entries.save(about(VARIANT, event.variantId()).action(AuditAction.STOCK_CORRECTED)
                 .userId(event.userId()).storeId(event.storeId())
                 .oldValue(String.valueOf(event.quantityBefore())).newValue(String.valueOf(event.quantityAfter()))
                 .reason(event.reason()).build());
+    }
+
+    @EventListener
+    public void on(StockSplitRecorded event) {
+        entries.save(about(VARIANT, event.variantId()).action(AuditAction.STOCK_SPLIT)
+                .userId(event.userId()).storeId(event.storeId())
+                .oldValue(String.valueOf(event.quantityBefore())).newValue(String.valueOf(event.quantityAfter()))
+                .build());
     }
 
     @EventListener

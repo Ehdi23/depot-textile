@@ -1,6 +1,8 @@
 package com.depottextile.catalog.service;
 
 import com.depottextile.catalog.ProductPriceChanged;
+import com.depottextile.catalog.ProductVariants;
+import com.depottextile.catalog.SellableVariant;
 import com.depottextile.catalog.dto.ProductRequest;
 import com.depottextile.catalog.dto.ProductResponse;
 import com.depottextile.catalog.dto.ProductSearchRequest;
@@ -38,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class ProductService {
+public class ProductService implements ProductVariants {
 
     private static final String PRODUCT_NOT_FOUND = "catalog.product.not-found";
     private static final String VARIANT_NOT_FOUND = "catalog.variant.not-found";
@@ -114,6 +116,18 @@ public class ProductService {
         variant.setBarcode(request.barcode());
         variant.setActive(request.active());
         return mapper.toResponse(variant);
+    }
+
+    @Override
+    @Transactional
+    public SellableVariant variantWith(UUID productId, String size, String colour) {
+        Product product = products.lock(productId)
+                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND));
+        VariantRequest wanted = new VariantRequest(null, size, colour, null);
+        ProductVariant variant = product.variantWith(wanted.size(), wanted.colour())
+                .orElseGet(() -> attachVariant(product, wanted));
+        products.flush();
+        return mapper.toSellable(variant);
     }
 
     private void apply(ProductUpdateRequest request, Product product) {

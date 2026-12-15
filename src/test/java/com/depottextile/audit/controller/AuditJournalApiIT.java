@@ -73,6 +73,30 @@ class AuditJournalApiIT {
     }
 
     @Test
+    void aStockSplitIsTracedOnTheLotWithItsStockBeforeAndAfter() throws Exception {
+        shop.stock(variant, store, 12);
+        String body = """
+                {"requestId": "%s", "storeId": "%s", "variantId": "%s",
+                 "parts": [{"size": "XXL", "colour": "Vert", "quantity": 5}]}
+                """.formatted(UUID.randomUUID(), store, variant);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(post("/api/stock/splits").with(role("MANAGER"))
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
+        }
+
+        journal("STOCK_SPLIT")
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].oldValue").value("12"))
+                .andExpect(jsonPath("$.content[0].newValue").value("7"))
+                .andExpect(jsonPath("$.content[0].userId").value(ACTOR))
+                .andExpect(jsonPath("$.content[0].storeId").value(store.toString()))
+                .andExpect(jsonPath("$.content[0].subjectType").value("VARIANT"))
+                .andExpect(jsonPath("$.content[0].subjectId").value(variant.toString()))
+                .andExpect(jsonPath("$.content[0].occurredAt").isNotEmpty());
+    }
+
+    @Test
     void eachPriceThatChangesIsTracedAndAnUnchangedPriceIsNot() throws Exception {
         UUID product = productOf("Article AUD-SHIRT");
 
