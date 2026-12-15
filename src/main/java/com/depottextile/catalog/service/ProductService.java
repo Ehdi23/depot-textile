@@ -3,6 +3,7 @@ package com.depottextile.catalog.service;
 import com.depottextile.catalog.ProductPriceChanged;
 import com.depottextile.catalog.dto.ProductRequest;
 import com.depottextile.catalog.dto.ProductResponse;
+import com.depottextile.catalog.dto.ProductSearchRequest;
 import com.depottextile.catalog.dto.ProductSummaryResponse;
 import com.depottextile.catalog.dto.ProductUpdateRequest;
 import com.depottextile.catalog.dto.ShelfLabelResponse;
@@ -18,12 +19,15 @@ import com.depottextile.catalog.repository.BrandRepository;
 import com.depottextile.catalog.repository.CategoryRepository;
 import com.depottextile.catalog.repository.ProductRepository;
 import com.depottextile.catalog.repository.ProductVariantRepository;
+import com.depottextile.catalog.repository.VariantCount;
 import com.depottextile.shared.ConflictException;
 import com.depottextile.shared.InvalidReferenceException;
 import com.depottextile.shared.NotFoundException;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -43,8 +47,12 @@ public class ProductService {
     private final CatalogMapper mapper;
     private final ApplicationEventPublisher events;
 
-    public Page<ProductSummaryResponse> list(Pageable pageable) {
-        return products.findAll(pageable).map(mapper::toSummary);
+    public Page<ProductSummaryResponse> list(ProductSearchRequest search, Pageable pageable) {
+        Page<Product> page = products.findAll(ProductSearch.matching(search), pageable);
+        Map<UUID, Long> variantCounts = variants.countByProduct(page.map(Product::getId).getContent()).stream()
+                .collect(Collectors.toMap(VariantCount::getProductId, VariantCount::getVariants));
+        return page.map(product ->
+                mapper.toSummary(product, variantCounts.getOrDefault(product.getId(), 0L).intValue()));
     }
 
     public ProductResponse get(UUID id) {

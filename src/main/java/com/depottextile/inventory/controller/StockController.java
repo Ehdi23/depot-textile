@@ -1,13 +1,16 @@
 package com.depottextile.inventory.controller;
 
+import com.depottextile.inventory.dto.ProductStockResponse;
 import com.depottextile.inventory.dto.StockCorrectionRequest;
 import com.depottextile.inventory.dto.StockLevelResponse;
 import com.depottextile.inventory.dto.StockMovementResponse;
 import com.depottextile.inventory.dto.VariantStockResponse;
 import com.depottextile.inventory.service.StockService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -45,6 +48,19 @@ public class StockController {
     public PagedModel<StockLevelResponse> ofStore(
             @PathVariable UUID storeId, @ParameterObject @PageableDefault(sort = "variantId") Pageable pageable) {
         return new PagedModel<>(service.ofStore(storeId, pageable));
+    }
+
+    @GetMapping("/stores/{storeId}/products")
+    @PreAuthorize("hasRole('CASHIER')")
+    @Operation(summary = "Stock of products in a store: total and lowest level of their active variants",
+            description = "One entry per requested product that exists, in the order asked; an unknown "
+                    + "identifier is left out. A variant never counted in the store has 0, and a product "
+                    + "without active variant has a total and a lowest level of 0. At most 200 products.")
+    public List<ProductStockResponse> ofProducts(
+            @PathVariable UUID storeId,
+            @Parameter(description = "Identifiers of the products, separated by commas: 1 to 200")
+            @RequestParam List<UUID> productIds) {
+        return service.ofProducts(storeId, productIds);
     }
 
     @PostMapping("/corrections")

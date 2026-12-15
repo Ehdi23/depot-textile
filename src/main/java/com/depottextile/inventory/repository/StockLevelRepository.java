@@ -2,6 +2,7 @@ package com.depottextile.inventory.repository;
 
 import com.depottextile.inventory.entity.StockLevel;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,4 +24,6 @@ public interface StockLevelRepository extends JpaRepository<StockLevel, UUID> {
     List<StockLevel> findByVariantId(UUID variantId);
 
     Page<StockLevel> findByStoreId(UUID storeId, Pageable pageable);
+
+    List<StockLevel> findByStoreIdAndVariantIdIn(UUID storeId, Collection<UUID> variantIds);
 }

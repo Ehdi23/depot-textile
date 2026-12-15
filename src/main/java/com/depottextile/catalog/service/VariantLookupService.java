@@ -3,9 +3,16 @@ package com.depottextile.catalog.service;
 import com.depottextile.catalog.SellableVariant;
 import com.depottextile.catalog.VariantCatalog;
 import com.depottextile.catalog.mapper.CatalogMapper;
+import com.depottextile.catalog.repository.ActiveVariantLink;
+import com.depottextile.catalog.repository.ProductRepository;
 import com.depottextile.catalog.repository.ProductVariantRepository;
 import com.depottextile.shared.NotFoundException;
 import com.depottextile.shared.Texts;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +27,7 @@ public class VariantLookupService implements VariantCatalog {
     private static final int UUID_LENGTH = 36;
 
     private final ProductVariantRepository variants;
+    private final ProductRepository products;
     private final CatalogMapper mapper;
 
     @Override
@@ -37,6 +45,18 @@ public class VariantLookupService implements VariantCatalog {
                 .or(() -> variants.findByBarcode(text))
                 .or(() -> variants.findBySku(text))
                 .map(mapper::toSellable);
+    }
+
+    @Override
+    public Map<UUID, List<UUID>> activeVariantIdsByProduct(Collection<UUID> productIds) {
+        Map<UUID, List<UUID>> byProduct = new HashMap<>();
+        for (ActiveVariantLink link : products.findActiveVariantLinks(productIds)) {
+            List<UUID> variantIds = byProduct.computeIfAbsent(link.getProductId(), id -> new ArrayList<>());
+            if (link.getVariantId() != null) {
+                variantIds.add(link.getVariantId());
+            }
+        }
+        return byProduct;
     }
 
     public SellableVariant byId(UUID id) {

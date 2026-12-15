@@ -10,6 +10,8 @@ import com.depottextile.testsupport.ShopFixture;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -123,6 +125,26 @@ class AuditRefusalIT {
         assertThat(journal().get(2).get("NEW_VALUE")).isEqualTo("400 GET /api/audit-entries");
         assertThat(journal().get(3).get("USER_ID")).isNull();
         assertThat(journal().toString()).doesNotContain(MARKER);
+    }
+
+    @Test
+    void aStockRequestForNoProductOrForTooManyLeavesALineEach() throws Exception {
+        String tooMany = Stream.generate(UUID::randomUUID).limit(201).map(UUID::toString)
+                .collect(Collectors.joining(","));
+
+        mockMvc.perform(get("/api/stock/stores/{id}/products", store).param("productIds", "")
+                        .with(role("CASHIER")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/stock/stores/{id}/products", store).param("productIds", tooMany)
+                        .with(role("CASHIER")))
+                .andExpect(status().isBadRequest());
+
+        assertThat(journal()).extracting(line -> line.get("ACTION")).containsOnly("ACTION_REFUSED").hasSize(2);
+        assertThat(journal()).extracting(line -> line.get("REASON"))
+                .containsExactly("inventory.products.none", "inventory.products.too-many");
+        assertThat(journal()).extracting(line -> line.get("NEW_VALUE"))
+                .containsOnly("400 GET /api/stock/stores/" + store + "/products");
+        assertThat(journal().get(0).get("USER_ID")).isEqualTo(ShopFixture.USER_ID);
     }
 
     @Test

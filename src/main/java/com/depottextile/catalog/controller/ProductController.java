@@ -2,6 +2,7 @@ package com.depottextile.catalog.controller;
 
 import com.depottextile.catalog.dto.ProductRequest;
 import com.depottextile.catalog.dto.ProductResponse;
+import com.depottextile.catalog.dto.ProductSearchRequest;
 import com.depottextile.catalog.dto.ProductSummaryResponse;
 import com.depottextile.catalog.dto.ProductUpdateRequest;
 import com.depottextile.catalog.dto.ShelfLabelResponse;
@@ -40,10 +41,14 @@ public class ProductController {
     private final ProductService service;
 
     @GetMapping
-    @Operation(summary = "List the products, by page, without their variants")
+    @Operation(summary = "List the products, by page, without their variants",
+            description = "Optionally filtered by a text (name, reference, exact barcode or SKU), a category, "
+                    + "a brand and the activity; a product must pass every filter given. "
+                    + "Each line carries the number of its variants, active or not.")
     public PagedModel<ProductSummaryResponse> list(
+            @ParameterObject ProductSearchRequest search,
             @ParameterObject @PageableDefault(sort = "reference") Pageable pageable) {
-        return new PagedModel<>(service.list(pageable));
+        return new PagedModel<>(service.list(search, pageable));
     }
 
     @GetMapping("/{id}")

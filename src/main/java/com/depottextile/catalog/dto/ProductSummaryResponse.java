@@ -10,5 +10,7 @@ public record ProductSummaryResponse(
         String categoryName,
         String brandName,
         BigDecimal salePrice,
+        int alertThreshold,
+        int variantCount,
         boolean active) {
 }

@@ -11,6 +11,7 @@ import com.depottextile.catalog.entity.Brand;
 import com.depottextile.catalog.entity.Category;
 import com.depottextile.catalog.entity.Product;
 import com.depottextile.catalog.entity.ProductVariant;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -27,7 +28,8 @@ public interface CatalogMapper {
 
     @Mapping(target = "categoryName", source = "category.name")
     @Mapping(target = "brandName", source = "brand.name")
-    ProductSummaryResponse toSummary(Product product);
+    @Mapping(target = "variantCount", expression = "java(variantCount)")
+    ProductSummaryResponse toSummary(Product product, @Context int variantCount);
 
     @Mapping(target = "productId", source = "product.id")
     @Mapping(target = "productReference", source = "product.reference")
