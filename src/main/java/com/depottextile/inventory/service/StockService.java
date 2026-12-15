@@ -7,12 +7,14 @@ import com.depottextile.inventory.StockChange;
 import com.depottextile.inventory.StockCorrected;
 import com.depottextile.inventory.StockLedger;
 import com.depottextile.inventory.StockMovementType;
+import com.depottextile.inventory.dto.ProductStockResponse;
 import com.depottextile.inventory.dto.StockCorrectionRequest;
 import com.depottextile.inventory.dto.StockLevelResponse;
 import com.depottextile.inventory.dto.StockMovementResponse;
 import com.depottextile.inventory.dto.VariantStockResponse;
 import com.depottextile.inventory.entity.StockLevel;
 import com.depottextile.inventory.entity.StockMovement;
+import com.depottextile.inventory.exception.InvalidStockQueryException;
 import com.depottextile.inventory.mapper.StockMapper;
 import com.depottextile.inventory.repository.StockLevelRepository;
 import com.depottextile.inventory.repository.StockMovementRepository;
@@ -22,7 +24,9 @@ import jakarta.persistence.criteria.Predicate;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -35,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class StockService implements StockLedger {
+
+    private static final int MAX_PRODUCTS = 200;
 
     private final StockLevelRepository levels;
     private final StockMovementRepository movements;
@@ -86,6 +92,31 @@ public class StockService implements StockLedger {
 
     public Page<StockLevelResponse> ofStore(UUID storeId, Pageable pageable) {
         return levels.findByStoreId(storeId, pageable).map(mapper::toResponse);
+    }
+
+    public List<ProductStockResponse> ofProducts(UUID storeId, List<UUID> productIds) {
+        if (productIds.isEmpty()) {
+            throw new InvalidStockQueryException("inventory.products.none");
+        }
+        if (productIds.size() > MAX_PRODUCTS) {
+            throw new InvalidStockQueryException("inventory.products.too-many", MAX_PRODUCTS);
+        }
+        Map<UUID, List<UUID>> variantsByProduct = catalog.activeVariantIdsByProduct(productIds);
+        List<UUID> variantIds = variantsByProduct.values().stream().flatMap(List::stream).toList();
+        Map<UUID, Integer> quantities = levels.findByStoreIdAndVariantIdIn(storeId, variantIds).stream()
+                .collect(Collectors.toMap(StockLevel::getVariantId, StockLevel::getQuantity));
+        return productIds.stream().distinct()
+                .filter(variantsByProduct::containsKey)
+                .map(productId -> stockOf(productId, variantsByProduct.get(productId), quantities))
+                .toList();
+    }
+
+    private static ProductStockResponse stockOf(
+            UUID productId, List<UUID> variantIds, Map<UUID, Integer> quantities) {
+        List<Integer> stocks = variantIds.stream().map(variantId -> quantities.getOrDefault(variantId, 0)).toList();
+        int total = stocks.stream().mapToInt(Integer::intValue).sum();
+        int lowest = stocks.stream().mapToInt(Integer::intValue).min().orElse(0);
+        return new ProductStockResponse(productId, total, lowest);
     }
 
     public Page<StockMovementResponse> movements(UUID variantId, UUID storeId, Pageable pageable) {
