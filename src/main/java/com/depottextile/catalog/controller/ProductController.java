@@ -88,7 +88,10 @@ public class ProductController {
     }
 
     @PutMapping("/{id}/variants/{variantId}")
-    @Operation(summary = "Change the barcode of a variant, or deactivate it")
+    @Operation(summary = "Replace the size, the colour, the barcode and the activity of a variant",
+            description = "Every field is replaced: an absent or blank size, colour or barcode is cleared. "
+                    + "The SKU never changes, and stock and past sales stay attached to the variant. "
+                    + "Refused when another variant of the product already has this size and colour.")
     public VariantResponse updateVariant(
             @PathVariable UUID id, @PathVariable UUID variantId, @Valid @RequestBody VariantUpdateRequest request) {
         return service.updateVariant(id, variantId, request);
