@@ -71,6 +71,11 @@ public class ProductVariant {
         this.barcode = barcode;
     }
 
+    public void relabel(String newSize, String newColour) {
+        this.size = newSize;
+        this.colour = newColour;
+    }
+
     public boolean isSameCombination(String otherSize, String otherColour) {
         return sameIgnoringCase(size, otherSize) && sameIgnoringCase(colour, otherColour);
     }

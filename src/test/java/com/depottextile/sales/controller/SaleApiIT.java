@@ -542,7 +542,8 @@ class SaleApiIT {
         UUID product = productOf("Article SHIRT-M");
         mockMvc.perform(put("/api/products/{id}/variants/{variant}", product, shirt).with(role("MANAGER"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"barcode\": \"%s\", \"active\": false}".formatted(SHIRT_BARCODE)))
+                        .content("{\"size\": \"M\", \"colour\": \"Noir\", \"barcode\": \"%s\", \"active\": false}"
+                                .formatted(SHIRT_BARCODE)))
                 .andExpect(status().isOk());
         UUID sale = openSale(register);
 
@@ -553,6 +554,38 @@ class SaleApiIT {
         mockMvc.perform(get("/api/sales/{id}", sale).with(role("CASHIER")))
                 .andExpect(jsonPath("$.lines.length()").value(0));
         expectStock(shirt, 5);
+    }
+
+    @Test
+    void aPaidSaleKeepsTheLabelItWasSoldUnderWhenTheVariantIsRelabelledAndTheStockStaysWithIt() throws Exception {
+        UUID sold = openSale(register);
+        scan(sold, SHIRT_BARCODE);
+        pay(sold, "1500.00", "0").andExpect(status().isOk());
+        UUID held = openSale(register);
+        scan(held, SHIRT_BARCODE).andExpect(jsonPath("$.lines[0].size").value("M"));
+
+        mockMvc.perform(put("/api/products/{id}/variants/{variant}", productOf("Article SHIRT-M"), shirt)
+                        .with(role("MANAGER")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"size\": \"L\", \"colour\": \"Rouge\", \"barcode\": \"%s\", \"active\": true}"
+                                .formatted(SHIRT_BARCODE)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(shirt.toString()))
+                .andExpect(jsonPath("$.sku").value("SHIRT-M"));
+
+        mockMvc.perform(get("/api/sales/{id}/receipt", sold).with(role("CASHIER")))
+                .andExpect(jsonPath("$.lines[0].size").value("M"))
+                .andExpect(jsonPath("$.lines[0].colour").value("Noir"));
+        mockMvc.perform(get("/api/sales/{id}", held).with(role("CASHIER")))
+                .andExpect(jsonPath("$.lines[0].size").value("M"))
+                .andExpect(jsonPath("$.lines[0].colour").value("Noir"));
+        expectStock(shirt, 4);
+        mockMvc.perform(get("/api/stock/movements").param("variantId", shirt.toString()).with(role("MANAGER")))
+                .andExpect(jsonPath("$.page.totalElements").value(2));
+        UUID next = openSale(register);
+        scan(next, SHIRT_BARCODE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[0].variantId").value(shirt.toString()))
+                .andExpect(jsonPath("$.lines[0].size").value("L"))
+                .andExpect(jsonPath("$.lines[0].colour").value("Rouge"));
     }
 
     @Test

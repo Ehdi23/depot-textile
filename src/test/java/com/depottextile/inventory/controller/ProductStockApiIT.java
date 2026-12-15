@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class ProductStockApiIT {
 
+    private static final List<String> SHIRT_SKUS = List.of("CH-S", "CH-M", "CH-L");
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -45,9 +47,9 @@ class ProductStockApiIT {
         shop = new ShopFixture(mockMvc);
         algiers = shop.store("ALG1");
         oran = shop.store("ORN1");
-        String created = product("Chemise", "CH-S", "CH-M", "CH-L");
+        String created = product("Chemise", SHIRT_SKUS.toArray(String[]::new));
         shirt = UUID.fromString(JsonPath.read(created, "$.id"));
-        shirtVariants = Stream.of("CH-S", "CH-M", "CH-L")
+        shirtVariants = SHIRT_SKUS.stream()
                 .map(sku -> UUID.fromString(JsonPath.<List<String>>read(
                         created, "$.variants[?(@.sku == '%s')].id".formatted(sku)).get(0)))
                 .toList();
@@ -81,7 +83,7 @@ class ProductStockApiIT {
         shop.stock(shirtVariants.get(0), algiers, 7);
         shop.stock(shirtVariants.get(1), algiers, 2);
         shop.stock(shirtVariants.get(2), algiers, 5);
-        deactivate(shirt, shirtVariants.get(1));
+        deactivateShirt(1);
 
         stockOf(algiers, shirt)
                 .andExpect(jsonPath("$[0].total").value(12))
@@ -106,9 +108,9 @@ class ProductStockApiIT {
 
     @Test
     void aProductWithoutActiveVariantHasNoStock() throws Exception {
-        for (UUID variant : shirtVariants) {
-            shop.stock(variant, algiers, 4);
-            deactivate(shirt, variant);
+        for (int variant = 0; variant < shirtVariants.size(); variant++) {
+            shop.stock(shirtVariants.get(variant), algiers, 4);
+            deactivateShirt(variant);
         }
 
         stockOf(algiers, shirt)
@@ -203,9 +205,10 @@ class ProductStockApiIT {
                 .andReturn().getResponse().getContentAsString();
     }
 
-    private void deactivate(UUID productId, UUID variantId) throws Exception {
-        mockMvc.perform(put("/api/products/{id}/variants/{variantId}", productId, variantId).with(role("ADMIN"))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"barcode\": null, \"active\": false}"))
+    private void deactivateShirt(int variant) throws Exception {
+        mockMvc.perform(put("/api/products/{id}/variants/{variantId}", shirt, shirtVariants.get(variant))
+                        .with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"size\": \"%s\", \"active\": false}".formatted(SHIRT_SKUS.get(variant))))
                 .andExpect(status().isOk());
     }
 }

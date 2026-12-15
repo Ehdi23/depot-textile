@@ -40,6 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProductService {
 
+    private static final String PRODUCT_NOT_FOUND = "catalog.product.not-found";
+    private static final String VARIANT_NOT_FOUND = "catalog.variant.not-found";
+    private static final String VARIANT_DUPLICATE = "catalog.variant.duplicate";
+
     private final ProductRepository products;
     private final ProductVariantRepository variants;
     private final CategoryRepository categories;
@@ -87,7 +91,8 @@ public class ProductService {
 
     @Transactional
     public VariantResponse addVariant(UUID productId, VariantRequest request) {
-        Product product = find(productId);
+        Product product = products.lock(productId)
+                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND));
         ProductVariant variant = attachVariant(product, request);
         products.flush();
         return mapper.toResponse(variant);
@@ -95,11 +100,17 @@ public class ProductService {
 
     @Transactional
     public VariantResponse updateVariant(UUID productId, UUID variantId, VariantUpdateRequest request) {
+        Product product = products.lock(productId)
+                .orElseThrow(() -> new NotFoundException(VARIANT_NOT_FOUND));
         ProductVariant variant = variants.findByIdAndProductId(variantId, productId)
-                .orElseThrow(() -> new NotFoundException("catalog.variant.not-found"));
+                .orElseThrow(() -> new NotFoundException(VARIANT_NOT_FOUND));
+        if (product.hasVariantOtherThan(variant, request.size(), request.colour())) {
+            throw new ConflictException(VARIANT_DUPLICATE);
+        }
         if (request.barcode() != null && !request.barcode().equals(variant.getBarcode())) {
             rejectBarcodeAlreadyUsed(request.barcode());
         }
+        variant.relabel(request.size(), request.colour());
         variant.setBarcode(request.barcode());
         variant.setActive(request.active());
         return mapper.toResponse(variant);
@@ -118,7 +129,7 @@ public class ProductService {
 
     private ProductVariant attachVariant(Product product, VariantRequest request) {
         if (product.hasVariant(request.size(), request.colour())) {
-            throw new ConflictException("catalog.variant.duplicate");
+            throw new ConflictException(VARIANT_DUPLICATE);
         }
         if (request.barcode() != null) {
             rejectBarcodeAlreadyUsed(request.barcode());
@@ -173,7 +184,7 @@ public class ProductService {
 
     private Product find(UUID id) {
         return products.findWithVariantsById(id)
-                .orElseThrow(() -> new NotFoundException("catalog.product.not-found"));
+                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND));
     }
 
     private Category category(UUID id) {

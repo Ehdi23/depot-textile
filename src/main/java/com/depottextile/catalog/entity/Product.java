@@ -116,6 +116,12 @@ public class Product {
         return variants.stream().anyMatch(variant -> variant.isSameCombination(size, colour));
     }
 
+    public boolean hasVariantOtherThan(ProductVariant relabelled, String size, String colour) {
+        return variants.stream()
+                .filter(variant -> !variant.getId().equals(relabelled.getId()))
+                .anyMatch(variant -> variant.isSameCombination(size, colour));
+    }
+
     public List<ProductVariant> getVariants() {
         return variants.stream().sorted(Comparator.comparing(ProductVariant::getSku)).toList();
     }

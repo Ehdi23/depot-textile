@@ -16,6 +16,7 @@ import com.depottextile.catalog.entity.Product;
 import com.depottextile.catalog.repository.BrandRepository;
 import com.depottextile.catalog.repository.CategoryRepository;
 import com.depottextile.catalog.repository.ProductRepository;
+import com.depottextile.catalog.repository.ProductVariantRepository;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,9 @@ class ProductApiIT {
 
     @Autowired
     private ProductRepository products;
+
+    @Autowired
+    private ProductVariantRepository variants;
 
     @Autowired
     private CategoryRepository categories;
@@ -127,6 +131,22 @@ class ProductApiIT {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail")
                         .value("Ce produit a déjà une variante avec cette taille et cette couleur."));
+    }
+
+    @Test
+    void rejectsTwoVariantsOfOneRequestWithTheSameCombinationHoldingNoSizeOrNoColourAndStoresNothing()
+            throws Exception {
+        String duplicate = "Ce produit a déjà une variante avec cette taille et cette couleur.";
+
+        create(T_SHIRT.formatted(", \"variants\": [{}, {\"size\": \" \", \"colour\": \"\"}]"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value(duplicate));
+        create(T_SHIRT.formatted(", \"variants\": [{\"size\": \"M\"}, {\"size\": \"L\"}, {\"size\": \"m \"}]"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value(duplicate));
+        create(T_SHIRT.formatted(", \"variants\": [{\"colour\": \"Noir\"}, {\"colour\": \"NOIR\"}]"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value(duplicate));
+
+        assertThat(products.count()).isZero();
+        assertThat(variants.count()).isZero();
     }
 
     @Test
@@ -229,14 +249,25 @@ class ProductApiIT {
     }
 
     @Test
+    void refusesToAddAVariantToAnUnknownProduct() throws Exception {
+        mockMvc.perform(post("/api/products/{id}/variants", UUID.randomUUID()).with(manager())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"size\": \"L\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Produit introuvable."));
+
+        assertThat(variants.count()).isZero();
+    }
+
+    @Test
     void changesBarcodeAndActivityOfVariant() throws Exception {
         Product product = savedTShirt();
         UUID variantId = product.getVariants().get(0).getId();
 
         mockMvc.perform(put("/api/products/{id}/variants/{variantId}", product.getId(), variantId).with(manager())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"barcode\": \"6130000000994\", \"active\": false}"))
+                        .content("{\"size\": \"M\", \"barcode\": \"6130000000994\", \"active\": false}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value("M"))
                 .andExpect(jsonPath("$.barcode").value("6130000000994"))
                 .andExpect(jsonPath("$.active").value(false));
         mockMvc.perform(put("/api/products/{id}/variants/{variantId}", product.getId(), UUID.randomUUID())
@@ -254,7 +285,7 @@ class ProductApiIT {
 
         mockMvc.perform(put("/api/products/{id}/variants/{variantId}", product.getId(), variantId).with(manager())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"barcode\": \"6130000000017\", \"active\": true}"))
+                        .content("{\"size\": \"M\", \"barcode\": \"6130000000017\", \"active\": true}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Le code-barres « 6130000000017 » est déjà utilisé."));
 
