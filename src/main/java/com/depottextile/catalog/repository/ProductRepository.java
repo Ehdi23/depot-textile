@@ -40,6 +40,9 @@ public interface ProductRepository extends JpaRepository<Product, UUID>, JpaSpec
     @Query("select p from Product p where p.id = :id")
     Optional<Product> lock(@Param("id") UUID id);
 
+    @EntityGraph(attributePaths = {"category", "brand", "variants"})
+    Optional<Product> findWithVariantsByRequestId(UUID requestId);
+
     boolean existsByReference(String reference);
 
     boolean existsByCategory(Category category);

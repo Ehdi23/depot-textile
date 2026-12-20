@@ -28,6 +28,10 @@ public final class ShopFixture {
                 .authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }
 
+    public static String identified(String productCreation) {
+        return productCreation.replaceFirst("\\{", "{\"requestId\": \"%s\", ".formatted(UUID.randomUUID()));
+    }
+
     public UUID store(String code) throws Exception {
         return created(post("/api/stores"), """
                 {"code": "%s", "name": "Boutique %s", "address": "12 rue Didouche", "phone": "021 00 00 00",
@@ -41,10 +45,10 @@ public final class ShopFixture {
     }
 
     public UUID variant(String sku, String barcode, String salePrice) throws Exception {
-        return created(post("/api/products"), """
+        return created(post("/api/products"), identified("""
                 {"name": "Article %s", "purchasePrice": 100.00, "salePrice": %s, "alertThreshold": 0,
                  "variants": [{"sku": "%s", "barcode": "%s", "size": "M", "colour": "Noir"}]}
-                """.formatted(sku, salePrice, sku, barcode), "$.variants[0].id");
+                """.formatted(sku, salePrice, sku, barcode)), "$.variants[0].id");
     }
 
     public void stock(UUID variantId, UUID storeId, int quantity) throws Exception {
