@@ -197,10 +197,10 @@ class ProductStockApiIT {
                 .map(sku -> "{\"sku\": \"%s\", \"size\": \"%s\"}".formatted(sku, sku))
                 .collect(Collectors.joining(","));
         return mockMvc.perform(post("/api/products").with(role("ADMIN")).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
+                        .content(ShopFixture.identified("""
                                 {"name": "%s", "purchasePrice": 100.00, "salePrice": 900.00, "alertThreshold": 2,
                                  "variants": [%s]}
-                                """.formatted(name, variants)))
+                                """.formatted(name, variants))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
     }

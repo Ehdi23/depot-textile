@@ -102,7 +102,7 @@ class ProductServiceTest {
     }
 
     private static ProductRequest request(String reference, UUID brandId, List<VariantRequest> variants) {
-        return new ProductRequest(
-                reference, "T-shirt coton", null, null, brandId, PURCHASE_PRICE, SALE_PRICE, 3, variants);
+        return new ProductRequest(UUID.randomUUID(), reference, "T-shirt coton", null, null, brandId,
+                PURCHASE_PRICE, SALE_PRICE, 3, variants);
     }
 }

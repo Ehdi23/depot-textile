@@ -1,0 +1,19 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0014-add-product-request-id
+      author: depot-textile
+      comment: >-
+        The request id the caller chose when it created the product: a creation sent again is found
+        here and answered with the first product. Empty for the products created before.
+      changes:
+        - addColumn:
+            tableName: product
+            columns:
+              - column: {name: request_id, type: uuid}
+        - addUniqueConstraint:
+            tableName: product
+            columnNames: request_id
+            constraintName: uq_product_request
+      rollback:
+        - dropUniqueConstraint: {tableName: product, constraintName: uq_product_request}
+        - dropColumn: {tableName: product, columnName: request_id}

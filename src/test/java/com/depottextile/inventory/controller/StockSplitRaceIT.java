@@ -53,9 +53,9 @@ class StockSplitRaceIT {
         ShopFixture shop = new ShopFixture(mockMvc);
         store = shop.store("SPLIT1");
         String created = mockMvc.perform(post("/api/products").with(role("ADMIN"))
-                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        .contentType(MediaType.APPLICATION_JSON).content(ShopFixture.identified("""
                                 {"name": "Lot", "purchasePrice": 100.00, "salePrice": 900.00, "alertThreshold": 0}
-                                """))
+                                """)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         product = UUID.fromString(JsonPath.read(created, "$.id"));

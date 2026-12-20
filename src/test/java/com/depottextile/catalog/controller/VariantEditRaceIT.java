@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.depottextile.testsupport.ShopFixture;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -54,10 +55,10 @@ class VariantEditRaceIT {
         String sizes = IntStream.range(0, CALLERS).mapToObj(caller -> "{\"size\": \"T%d\"}".formatted(caller))
                 .collect(Collectors.joining(","));
         String created = mockMvc.perform(post("/api/products").with(manager())
-                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        .contentType(MediaType.APPLICATION_JSON).content(ShopFixture.identified("""
                                 {"name": "Lot", "purchasePrice": 100.00, "salePrice": 900.00, "alertThreshold": 0,
                                  "variants": [%s]}
-                                """.formatted(sizes)))
+                                """.formatted(sizes))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         product = UUID.fromString(JsonPath.read(created, "$.id"));
