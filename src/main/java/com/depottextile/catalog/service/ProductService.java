@@ -29,6 +29,7 @@ import com.depottextile.shared.NotFoundException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -62,14 +63,23 @@ public class ProductService implements ProductVariants {
                 mapper.toSummary(product, variantCounts.getOrDefault(product.getId(), 0L).intValue()));
     }
 
+    public Optional<ProductResponse> createdBy(UUID requestId) {
+        return products.findWithVariantsByRequestId(requestId).map(mapper::toResponse);
+    }
+
     public ProductResponse get(UUID id) {
         return mapper.toResponse(find(id));
     }
 
     @Transactional
     public ProductResponse create(ProductRequest request) {
+        Optional<ProductResponse> sentBefore = createdBy(request.requestId());
+        if (sentBefore.isPresent()) {
+            return sentBefore.get();
+        }
         Product product = new Product(
-                referenceFor(request.reference()), request.name(), request.purchasePrice(), request.salePrice());
+                referenceFor(request.reference()), request.name(), request.purchasePrice(), request.salePrice())
+                .createdBy(request.requestId());
         product.setDescription(request.description());
         product.setCategory(category(request.categoryId()));
         product.setBrand(brand(request.brandId()));

@@ -57,10 +57,10 @@ class StockSplitApiIT {
         algiers = shop.store("ALG1");
         oran = shop.store("ORN1");
         String created = mockMvc.perform(post("/api/products").with(role("ADMIN"))
-                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        .contentType(MediaType.APPLICATION_JSON).content(ShopFixture.identified("""
                                 {"reference": "LOT-1", "name": "Lot de chemises", "purchasePrice": 100.00,
                                  "salePrice": 900.00, "alertThreshold": 0}
-                                """))
+                                """)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         product = UUID.fromString(JsonPath.read(created, "$.id"));

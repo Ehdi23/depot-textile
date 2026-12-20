@@ -9,6 +9,7 @@ import com.depottextile.catalog.dto.ShelfLabelResponse;
 import com.depottextile.catalog.dto.VariantRequest;
 import com.depottextile.catalog.dto.VariantResponse;
 import com.depottextile.catalog.dto.VariantUpdateRequest;
+import com.depottextile.catalog.service.ProductCreation;
 import com.depottextile.catalog.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProductController {
 
     private final ProductService service;
+    private final ProductCreation creation;
 
     @GetMapping
     @Operation(summary = "List the products, by page, without their variants",
@@ -61,9 +63,11 @@ public class ProductController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a product",
             description = "The reference and the SKU of each variant are generated when absent. "
-                    + "Without variants, the product gets a single variant without size or colour.")
+                    + "Without variants, the product gets a single variant without size or colour. "
+                    + "requestId is a UUID chosen by the caller: sending the same creation again answers "
+                    + "with the product created the first time and creates nothing more.")
     public ProductResponse create(@Valid @RequestBody ProductRequest request) {
-        return service.create(request);
+        return creation.create(request);
     }
 
     @PutMapping("/{id}")

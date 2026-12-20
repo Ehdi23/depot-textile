@@ -17,6 +17,7 @@ import com.depottextile.catalog.repository.BrandRepository;
 import com.depottextile.catalog.repository.CategoryRepository;
 import com.depottextile.catalog.repository.ProductRepository;
 import com.depottextile.catalog.repository.ProductVariantRepository;
+import com.depottextile.testsupport.ShopFixture;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -101,6 +102,51 @@ class ProductApiIT {
     }
 
     @Test
+    void theSameCreationSentTwiceAnswersWithTheFirstProductAndCreatesNothingMore() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        String body = T_SHIRT.formatted(", \"variants\": [{\"size\": \"M\"}, {\"size\": \"L\"}]");
+
+        String first = createAs(requestId, body).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String second = createAs(requestId, body).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(second).isEqualTo(first).contains("\"size\":\"M\"");
+        assertThat(products.count()).isEqualTo(1);
+        assertThat(variants.count()).isEqualTo(2);
+        createAs(UUID.randomUUID(), body).andExpect(status().isCreated());
+        assertThat(products.count()).isEqualTo(2);
+    }
+
+    @Test
+    void aRequestIdSentAgainWithAnotherContentAnswersWithTheFirstProduct() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        String first = createAs(requestId, T_SHIRT.formatted(", \"reference\": \"TS-001\""))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+
+        String second = createAs(requestId, """
+                {"name": "Pantalon", "purchasePrice": 1.00, "salePrice": 2.00, "alertThreshold": 0,
+                 "reference": "PA-001", "variants": [{"size": "40"}, {"size": "42"}]}
+                """).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reference").value("TS-001"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(second).isEqualTo(first);
+        assertThat(products.findAll()).extracting(Product::getReference).containsExactly("TS-001");
+        assertThat(variants.count()).isEqualTo(1);
+    }
+
+    @Test
+    void refusesACreationWithoutRequestId() throws Exception {
+        mockMvc.perform(post("/api/products").with(manager()).contentType(MediaType.APPLICATION_JSON)
+                        .content(T_SHIRT.formatted("")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.requestId").isNotEmpty());
+
+        assertThat(products.count()).isZero();
+    }
+
+    @Test
     void rejectsReferenceAlreadyUsed() throws Exception {
         create(T_SHIRT.formatted(", \"reference\": \"TS-001\""));
 
@@ -162,8 +208,9 @@ class ProductApiIT {
     void cashierCannotReadOrWriteProducts() throws Exception {
         mockMvc.perform(get("/api/products").with(cashier())).andExpect(status().isForbidden());
         mockMvc.perform(post("/api/products").with(cashier()).contentType(MediaType.APPLICATION_JSON)
-                        .content(T_SHIRT.formatted("")))
+                        .content(ShopFixture.identified(T_SHIRT.formatted(""))))
                 .andExpect(status().isForbidden());
+        assertThat(products.count()).isZero();
     }
 
     @Test
@@ -356,8 +403,13 @@ class ProductApiIT {
     }
 
     private ResultActions create(String body) throws Exception {
+        return createAs(UUID.randomUUID(), body);
+    }
+
+    private ResultActions createAs(UUID requestId, String body) throws Exception {
+        String identified = body.replaceFirst("\\{", "{\"requestId\": \"%s\", ".formatted(requestId));
         return mockMvc.perform(post("/api/products").with(manager())
-                .contentType(MediaType.APPLICATION_JSON).content(body));
+                .contentType(MediaType.APPLICATION_JSON).content(identified));
     }
 
     private Product savedTShirt() {

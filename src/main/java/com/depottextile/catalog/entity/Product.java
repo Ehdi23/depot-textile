@@ -46,6 +46,9 @@ public class Product {
     @Version
     private long version;
 
+    @Column(name = "request_id", updatable = false, unique = true)
+    private UUID requestId;
+
     @Column(nullable = false, unique = true, length = 50)
     private String reference;
 
@@ -104,6 +107,11 @@ public class Product {
         this.name = name;
         this.purchasePrice = purchasePrice;
         this.salePrice = salePrice;
+    }
+
+    public Product createdBy(UUID creationRequestId) {
+        this.requestId = creationRequestId;
+        return this;
     }
 
     /** An article without sizes or colours has a single variant whose size and colour are null. */
