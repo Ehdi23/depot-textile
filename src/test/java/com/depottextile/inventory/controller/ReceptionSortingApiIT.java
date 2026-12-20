@@ -75,7 +75,8 @@ class ReceptionSortingApiIT {
                         {"requestId": "%s", "reference": "JEAN-1", "name": "Jean", "purchasePrice": 100.00,
                          "salePrice": 900.00,
                          "alertThreshold": 2, "variants": [{"size": "XL", "colour": "Noir"}]}
-                        """.formatted(UUID.randomUUID())).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+                        """.formatted(UUID.randomUUID())).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString();
         jean = UUID.fromString(JsonPath.read(created, "$.id"));
         jeanXl = UUID.fromString(JsonPath.read(created, "$.variants[0].id"));
         shop.stock(jeanXl, algiers, 3);
