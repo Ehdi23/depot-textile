@@ -1,5 +1,6 @@
 package com.depottextile.catalog.service;
 
+import com.depottextile.catalog.NewProduct;
 import com.depottextile.catalog.ProductPriceChanged;
 import com.depottextile.catalog.ProductVariants;
 import com.depottextile.catalog.SellableVariant;
@@ -138,6 +139,16 @@ public class ProductService implements ProductVariants {
                 .orElseGet(() -> attachVariant(product, wanted));
         products.flush();
         return mapper.toSellable(variant);
+    }
+
+    @Override
+    @Transactional
+    public UUID newProduct(NewProduct article) {
+        Product product = new Product(
+                referenceFor(null), article.name(), article.purchasePrice(), article.salePrice());
+        product.setBrand(brand(article.brandId()));
+        product.setCategory(category(article.categoryId()));
+        return products.saveAndFlush(product).getId();
     }
 
     private void apply(ProductUpdateRequest request, Product product) {

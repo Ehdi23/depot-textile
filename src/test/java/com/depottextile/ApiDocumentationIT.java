@@ -40,7 +40,7 @@ class ApiDocumentationIT {
     void sectionsFollowTheOrderInWhichAShopIsSetUpAndUsed() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(jsonPath("$.tags[*].name").value(contains("Authentication", "User", "Store",
-                        "Category", "Brand", "Product", "Variant lookup", "Stock", "Cash session", "Sale",
+                        "Category", "Brand", "Product", "Variant lookup", "Stock", "Reception", "Cash session", "Sale",
                         "Audit journal")));
     }
 

@@ -12,6 +12,10 @@ import com.depottextile.identity.AccountLocked;
 import com.depottextile.identity.CurrentUser;
 import com.depottextile.identity.LoginFailed;
 import com.depottextile.identity.LoginSucceeded;
+import com.depottextile.inventory.ReceptionCancelled;
+import com.depottextile.inventory.ReceptionCreated;
+import com.depottextile.inventory.ReceptionInvoiceReplaced;
+import com.depottextile.inventory.ReceptionValidated;
 import com.depottextile.inventory.StockCorrected;
 import com.depottextile.inventory.StockSplitRecorded;
 import java.math.BigDecimal;
@@ -36,6 +40,7 @@ public class AuditJournal {
     private static final String USER = "USER";
     private static final String VARIANT = "VARIANT";
     private static final String CASH_SESSION = "CASH_SESSION";
+    private static final String RECEPTION = "RECEPTION";
     private static final String PASSWORD = "PASSWORD";
     private static final String PIN = "PIN";
 
@@ -81,6 +86,33 @@ public class AuditJournal {
                 .userId(event.userId()).storeId(event.storeId())
                 .oldValue(String.valueOf(event.quantityBefore())).newValue(String.valueOf(event.quantityAfter()))
                 .build());
+    }
+
+    @EventListener
+    public void on(ReceptionCreated event) {
+        entries.save(about(RECEPTION, event.receptionId()).action(AuditAction.RECEPTION_CREATED)
+                .userId(event.userId()).storeId(event.storeId()).newValue(event.label()).build());
+    }
+
+    @EventListener
+    public void on(ReceptionInvoiceReplaced event) {
+        entries.save(about(RECEPTION, event.receptionId()).action(AuditAction.RECEPTION_INVOICE_REPLACED)
+                .userId(event.userId()).storeId(event.storeId())
+                .oldValue(String.valueOf(event.linesBefore())).newValue(String.valueOf(event.linesAfter()))
+                .build());
+    }
+
+    @EventListener
+    public void on(ReceptionValidated event) {
+        entries.save(about(RECEPTION, event.receptionId()).action(AuditAction.RECEPTION_VALIDATED)
+                .userId(event.userId()).storeId(event.storeId()).newValue(String.valueOf(event.pieces()))
+                .build());
+    }
+
+    @EventListener
+    public void on(ReceptionCancelled event) {
+        entries.save(about(RECEPTION, event.receptionId()).action(AuditAction.RECEPTION_CANCELLED)
+                .userId(event.userId()).storeId(event.storeId()).build());
     }
 
     @EventListener

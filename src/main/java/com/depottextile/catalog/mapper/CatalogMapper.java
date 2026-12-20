@@ -1,5 +1,6 @@
 package com.depottextile.catalog.mapper;
 
+import com.depottextile.catalog.ProductLabel;
 import com.depottextile.catalog.SellableVariant;
 import com.depottextile.catalog.dto.BrandResponse;
 import com.depottextile.catalog.dto.CategoryResponse;
@@ -37,6 +38,8 @@ public interface CatalogMapper {
     @Mapping(target = "salePrice", source = "product.salePrice")
     @Mapping(target = "active", expression = "java(variant.isActive() && variant.getProduct().isActive())")
     SellableVariant toSellable(ProductVariant variant);
+
+    ProductLabel toLabel(Product product);
 
     @Mapping(target = "variantId", source = "id")
     @Mapping(target = "qrContent", source = "id")
