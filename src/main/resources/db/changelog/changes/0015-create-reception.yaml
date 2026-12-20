@@ -1,0 +1,128 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0015-create-reception
+      author: depot-textile
+      comment: >-
+        Receptions of goods: a draft with its invoice lines, scanned cartons and sorting, which a
+        manager validates. The request id of a reception and of each scan is unique, so that a
+        request sent again is found here and counted once; a carton code appears once per reception.
+      changes:
+        - createTable:
+            tableName: reception
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_reception, nullable: false}}
+              - column: {name: request_id, type: uuid, constraints: {nullable: false, unique: true, uniqueConstraintName: uq_reception_request}}
+              - column:
+                  name: store_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_reception_store, references: store(id)}
+              - column: {name: label, type: varchar(100), constraints: {nullable: false}}
+              - column: {name: status, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: user_id, type: uuid, constraints: {nullable: false}}
+              - column: {name: created_at, type: timestamp with time zone, constraints: {nullable: false}}
+              - column: {name: validated_at, type: timestamp with time zone}
+        - createIndex:
+            tableName: reception
+            indexName: ix_reception_store_created_at
+            columns:
+              - column: {name: store_id}
+              - column: {name: created_at}
+        - createTable:
+            tableName: reception_line
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_reception_line, nullable: false}}
+              - column:
+                  name: reception_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_reception_line_reception, references: reception(id)}
+              - column: {name: line_no, type: int, constraints: {nullable: false}}
+              - column:
+                  name: brand_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_reception_line_brand, references: brand(id)}
+              - column:
+                  name: category_id
+                  type: uuid
+                  constraints: {foreignKeyName: fk_reception_line_category, references: category(id)}
+              - column: {name: invoice_label, type: varchar(200)}
+              - column: {name: expected_quantity, type: int}
+              - column: {name: purchase_price, type: 'decimal(12,2)'}
+              - column: {name: carton_count, type: int, defaultValueNumeric: 0, constraints: {nullable: false}}
+              - column: {name: pieces_per_carton, type: int, defaultValueNumeric: 0, constraints: {nullable: false}}
+              - column: {name: counted_quantity, type: int}
+        - createIndex:
+            tableName: reception_line
+            indexName: ix_reception_line_reception
+            columns:
+              - column: {name: reception_id}
+        - sql:
+            sql: >-
+              alter table reception_line add constraint ck_reception_line_quantities check
+              (carton_count >= 0 and pieces_per_carton >= 0
+              and (expected_quantity is null or expected_quantity > 0)
+              and (counted_quantity is null or counted_quantity >= 0)
+              and (purchase_price is null or purchase_price >= 0))
+        - createTable:
+            tableName: reception_carton
+            columns:
+              - column:
+                  name: line_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_reception_carton_line, references: reception_line(id)}
+              - column: {name: carton_no, type: int, constraints: {nullable: false}}
+              - column:
+                  name: reception_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_reception_carton_reception, references: reception(id)}
+              - column: {name: code, type: varchar(100), constraints: {nullable: false}}
+        - addPrimaryKey:
+            tableName: reception_carton
+            columnNames: line_id, carton_no
+            constraintName: pk_reception_carton
+        - addUniqueConstraint:
+            tableName: reception_carton
+            columnNames: reception_id, code
+            constraintName: uq_reception_carton_code
+        - createTable:
+            tableName: reception_scan
+            columns:
+              - column: {name: request_id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_reception_scan, nullable: false}}
+              - column:
+                  name: reception_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_reception_scan_reception, references: reception(id)}
+              - column: {name: occurred_at, type: timestamp with time zone, constraints: {nullable: false}}
+        - createTable:
+            tableName: reception_part
+            columns:
+              - column: {name: id, type: uuid, constraints: {primaryKey: true, primaryKeyName: pk_reception_part, nullable: false}}
+              - column:
+                  name: line_id
+                  type: uuid
+                  constraints: {nullable: false, foreignKeyName: fk_reception_part_line, references: reception_line(id)}
+              - column: {name: part_no, type: int, constraints: {nullable: false}}
+              - column:
+                  name: product_id
+                  type: uuid
+                  constraints: {foreignKeyName: fk_reception_part_product, references: product(id)}
+              - column: {name: product_name, type: varchar(200)}
+              - column: {name: size, type: varchar(30)}
+              - column: {name: colour, type: varchar(50)}
+              - column: {name: purchase_price, type: 'decimal(12,2)'}
+              - column: {name: sale_price, type: 'decimal(12,2)'}
+              - column: {name: quantity, type: int, constraints: {nullable: false}}
+        - createIndex:
+            tableName: reception_part
+            indexName: ix_reception_part_line
+            columns:
+              - column: {name: line_id}
+        - sql:
+            sql: >-
+              alter table reception_part add constraint ck_reception_part_article check
+              (quantity > 0 and (product_id is not null or (product_name is not null and sale_price > 0)))
+      rollback:
+        - dropTable: {tableName: reception_part}
+        - dropTable: {tableName: reception_scan}
+        - dropTable: {tableName: reception_carton}
+        - dropTable: {tableName: reception_line}
+        - dropTable: {tableName: reception}
